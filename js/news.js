@@ -1,6 +1,7 @@
 // What's new: the changes worth knowing about, newest first. Add an entry for each real feature, not for fixes.
 // tool = the page it links to (the sidebar id), or null.
 export const NEWS = [
+  { date: '2026-11-29', tool: 'tools', title: 'New: Betting Tools', text: 'A new page in the left menu for free calculators. First up is the parlay round robin: enter your legs and prices, pick a parlay size, and see what every possible result pays, for each number of winners and each exact combination.' },
   { date: '2026-11-25', tool: 'whistle', title: 'At the Whistle: pick a game', text: 'A slate across the top with every game’s score and clock. Tap one to see its live tickets first, updated every minute, then what locked at each whistle (End Q3, Halftime, End Q1) below, with hits and misses once the game is final.' },
   { date: '2026-11-22', tool: 'first', title: 'Redzone FIRST', text: 'The top 15 to score the first touchdown of the day and the top 4 in every game, with why. During games it checks ESPN every minute and marks each touchdown with the game clock and the time it was seen.' },
   { date: '2026-11-22', tool: 'redzone', title: 'Round robin: pick your players', text: 'Choose from everyone 50%+ to score this week. Each comes with an estimated book price so the results show right away; type your book’s price for the exact return. Best bets to score moved into the builder.' },
