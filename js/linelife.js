@@ -1,7 +1,7 @@
-import { games, api, line, esc, logo, seg, onSeg, store, pct, fmtTime, fmtDay, howTo, wireHow, footNote, clearCache, sgn, unitsAt110 } from './core.js?v=202611301929';
-import { flagNow, loadFlags, gradeFlags, TRIG, historyNote, SNAPS_FROM } from './moves.js?v=202611301929';
-import { trackBtn } from './mybets.js?v=202611301929';
-import { nflHist } from './hist.js?v=202611301929';
+import { games, api, line, esc, logo, seg, onSeg, store, pct, fmtTime, fmtDay, howTo, wireHow, footNote, clearCache, sgn, unitsAt110, SB_URL, SB_KEY } from './core.js?v=202611302243';
+import { flagNow, loadFlags, gradeFlags, TRIG, historyNote, SNAPS_FROM } from './moves.js?v=202611302243';
+import { trackBtn } from './mybets.js?v=202611302243';
+import { nflHist } from './hist.js?v=202611302243';
 
 // Totals rules written up front (not mined from the data), then checked on two separate halves of history.
 export const CUTS = [
@@ -47,7 +47,10 @@ export async function render(el) {
       const recent = (await Promise.all(['nfl', 'cfb', 'nba'].map((lg) => games({ league: lg, from: '2026-11-16', ttl: 300_000 })))).flat();
       const fl = await loadFlags(recent); flagRec = gradeFlags(fl);
       // the one flag type with a proven history backing (NFL totals that fell 4+), tracked on its own
-      flagRec.hist = gradeFlags(fl.filter((f) => f.g.league === 'nfl' && historyNote('nfl', f)?.tone === 'mint')).all; draw();
+      flagRec.hist = gradeFlags(fl.filter((f) => f.g.league === 'nfl' && historyNote('nfl', f)?.tone === 'mint')).all;
+      // Strong flags as saved the first time they were seen, graded at the frozen flag number
+      try { const keys = new Set((await api('strong_flags?select=game_id,mk,side', { ttl: 60_000 })).map((r) => `${r.game_id}|${r.mk}|${r.side}`)); flagRec.strong = gradeFlags(fl.filter((f) => keys.has(`${f.g.id}|${f.mk}|${f.side}`))).all; } catch { /* table not readable: no row */ }
+      draw();
     }
   }
 
@@ -139,6 +142,13 @@ export async function render(el) {
     const flagScore = (m) => { const h = historyNote(st.lg, m.f); return chance(m).p * 100 + m.f.move / TRIG[st.lg][m.f.mk] / 10 - (h?.tone === 'clay' ? 100 : 0); }; // win chance first, size of the move breaks ties
     const MS = { time: (a, b) => new Date(a.g.start_time) - new Date(b.g.start_time) || flagScore(b) - flagScore(a), signal: (a, b) => flagScore(b) - flagScore(a), move: (a, b) => b.f.move - a.f.move, new: (a, b) => openedAt(b.g) - openedAt(a.g) };
     movers.sort(MS[st.sort] || MS.signal);
+    // save each Strong flag the first time it's seen (the server freezes that first sighting and only accepts games that haven't started), so the Strong record can't be rewritten after the fact
+    const sent = (window.__strongSent ||= new Set());
+    for (const m of movers) {
+      const c = chance(m); if (!c.strong) continue;
+      const k = `${m.g.id}|${m.f.mk}|${m.f.side}`; if (sent.has(k)) continue; sent.add(k);
+      fetch(`${SB_URL}/rest/v1/rpc/note_strong`, { method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_game: String(m.g.id), p_mk: m.f.mk, p_side: m.f.side, p_num: m.f.num, p_p: +c.p.toFixed(3) }) }).catch(() => {});
+    }
     const fr = (k) => flagRec?.[k];
     const recCell = (b) => b && b.n ? `${b.w}–${b.l}${b.p ? '–' + b.p : ''}<div class="dim" style="font-size:12px">${pct(b.w + b.l ? b.w / (b.w + b.l) : null, 1)}</div>` : '—';
     const clvCell = (b) => b && b.n ? `${b.beat} of ${b.n}<div class="dim" style="font-size:12px">${b.same} same · ${b.back} came back</div>` : '—';
@@ -153,7 +163,7 @@ export async function render(el) {
           : `<div style="font-size:13px;margin-top:6px;padding-top:6px;border-top:1px solid var(--line2)"><b class="mint">Get it at ${esc(pick(g, f, f.num))} or better.</b> <span class="clay">Pass past ${esc(pick(g, f, f.limit))}.</span>${h ? `<div class="mint" style="font-size:12.5px;margin-top:4px">${esc(h.text)}</div>` : ''}<div style="text-align:right;margin-top:6px"><button class="btn" data-tlb="${esc(g.id)}" style="padding:4px 10px;font-size:12px;margin-right:6px">Timeline</button>${trackBtn({ gid: String(g.id), market: f.mk, side: f.side, line: f.num, label: pick(g, f, f.num), game: `${team(g, 'away')} @ ${team(g, 'home')}`, start: g.start_time, tool: 'Line Life' })}</div></div>`; })()}
         <div class="dim" style="font-size:12px;margin-top:6px">Est. win chance <b class="${ch.strong ? 'gold' : ch.p < 0.5 ? 'clay' : ''}">${Math.round(ch.p * 100)}%</b> · ${ch.why.length ? esc(ch.why.join(' · ')) : 'the move alone (no proven edge, price only)'}</div></div>`; }).join('')}</div>` : '<div class="empty">No line has moved enough yet.</div>'}
       <div class="card" style="padding:4px 12px;overflow-x:auto;margin-top:12px"><table class="t"><tr><th>Does the flag work?</th><th class="r">Line kept moving past the flag</th><th class="r">Record at the flagged number</th></tr>
-        ${[['all', 'All leagues'], ...['nfl', 'cfb', 'nba'].flatMap((lg) => [[`${lg}:tot`, `${LGN[lg]} totals`], [`${lg}:sp`, `${LGN[lg]} spreads`]]), ['hist', 'Strong: NFL totals that fell 4+ (history-backed)']].map(([k, lab]) => `<tr><td>${lab}</td><td class="r num">${flagRec ? clvCell(fr(k)) : '…'}</td><td class="r num">${flagRec ? recCell(fr(k)) : '…'}</td></tr>`).join('')}</table></div>
+        ${[['all', 'All leagues'], ...['nfl', 'cfb', 'nba'].flatMap((lg) => [[`${lg}:tot`, `${LGN[lg]} totals`], [`${lg}:sp`, `${LGN[lg]} spreads`]]), ['strong', 'Strong badge (saved when first seen)'], ['hist', 'NFL totals that fell 4+ (history-backed)']].map(([k, lab]) => `<tr><td>${lab}</td><td class="r num">${flagRec ? clvCell(fr(k)) : '…'}</td><td class="r num">${flagRec ? recCell(fr(k)) : '…'}</td></tr>`).join('')}</table></div>
       <p class="stamp">NFL history notes: TeamRankings’ opening and closing lines since 2008, graded at the close. Each flag is frozen the first time it fires (every line change has been saved since Nov 16, 2026) and graded at that number. “Kept moving” means the closing line ended up worse than the flagged number, so taking the flag beat the close. Break-even is 52.4% at −110. These rules were written before any flag was graded.</p></div>`;
 
     el.innerHTML = `
