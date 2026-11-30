@@ -1,4 +1,4 @@
-import { games, api, esc, logo, line, sgn, odds, pct, fmtTime, fmtDay, footNote, lastSync, ago, clearCache, howTo, wireHow, SB_URL, SB_KEY } from './core.js?v=202611301839';
+import { games, api, esc, logo, line, sgn, odds, pct, fmtTime, fmtDay, footNote, lastSync, ago, clearCache, howTo, wireHow, store, SB_URL, SB_KEY } from './core.js?v=202611301839';
 import { bestBets, gradeFinal } from './bets.js?v=202611301839';
 import { trackBtn } from './mybets.js?v=202611301839';
 import { NEWS } from './news.js?v=202611301839';
@@ -15,7 +15,10 @@ export async function render(el, { toolById }) {
     games({ league: 'nfl', from, to }), games({ league: 'cfb', from, to }), games({ league: 'nba', from, to }), lastSync(),
   ]);
   const all = [...nfl, ...cfb, ...nba];
-  const live = all.filter((g) => g.state === 'in');
+  const hid = new Set(store.get('desk:hide', []));
+  const liveAll = all.filter((g) => g.state === 'in');
+  const live = liveAll.filter((g) => !hid.has(g.id));
+  const nHid = liveAll.length - live.length;
   const tools = [
     ['juice', 'Where the tickets are versus where the money is, with every read graded.'],
     ['capn', 'Public handicapper picks stacked by side, with each one’s record.'],
@@ -32,20 +35,20 @@ export async function render(el, { toolById }) {
   el.innerHTML = `
   <div class="ph"><div><div class="kicker">${esc(fmtDay(new Date().toISOString()))}</div><h1>Today</h1><p>Best bets from every tool, what’s on, and where to look next.</p></div>
     <div class="row"><span class="stamp">Synced ${esc(ago(synced))}</span><button class="btn" data-act="refresh">↻ Refresh</button></div></div>
-  ${live.length ? `<div class="sec"><h2>Live now</h2><div class="grid g3">${live.map((g) => `<div class="card"><div class="row" style="justify-content:space-between"><span class="pill-live" style="font-size:12.5px">${esc(g.data.detail)}</span><span class="chip">${LG[g.league]}</span></div>
+  ${liveAll.length ? `<div class="sec"><h2 style="display:flex;justify-content:space-between;align-items:baseline">Live now${nHid ? `<button class="btn" data-act="unhide" style="padding:2px 10px;font-size:12px">${nHid} hidden · show all</button>` : ''}</h2><div class="grid g3">${live.map((g) => `<div class="card"><div class="row" style="justify-content:space-between"><span class="pill-live" style="font-size:12.5px">${esc(g.data.detail)}</span><span class="row" style="gap:6px">${(g.data.bcast || []).length ? `<span class="dim" style="font-size:12px" title="TV">${esc(g.data.bcast.slice(0, 2).join(' / '))}</span>` : ''}<span class="chip">${LG[g.league]}</span><button class="btn" data-hide="${esc(g.id)}" title="Hide this game" style="padding:0 7px;font-size:13px;line-height:20px">✕</button></span></div>
     <div class="row" style="justify-content:space-between;margin-top:8px">${`<span class="team">${logo(g.data.away)}<span>${esc(g.data.away.short)}</span></span>`}<b class="disp num" style="font-size:22px">${g.away_score ?? 0}</b></div>
     <div class="row" style="justify-content:space-between">${`<span class="team">${logo(g.data.home)}<span>${esc(g.data.home.short)}</span></span>`}<b class="disp num" style="font-size:22px">${g.home_score ?? 0}</b></div>
     ${(g.close_spread_home ?? g.spread_home) !== null ? `<div class="dim" style="font-size:12px;margin-top:6px">Closed ${esc(g.data.home.abbr)} ${line(Number(g.close_spread_home ?? g.spread_home))} · O/U ${g.close_total ?? g.total ?? '—'}</div>` : ''}</div>`).join('')}</div></div>` : ''}
   <div class="sec" id="bb"><h2>Best bets</h2><div class="loading" style="padding:20px 0">Checking every tool against every game…</div></div>
-  <div class="sec"><h2>Tools</h2><div class="grid g2">${tools.map(([id, d]) => `<a class="card" href="#${id}" style="color:inherit;text-decoration:none"><b class="disp" style="font-size:22px">${esc(toolById[id].name)}</b><p class="muted" style="margin:4px 0 0">${esc(d)}</p></a>`).join('')}</div>
-</div>
   ${newsHtml(showAll)}
   ${footNote('Lines, scores, and TV: DraftKings and ESPN via ESPN’s public scoreboard, checked every 5 minutes.')}`;
   el.querySelector('[data-act=refresh]').onclick = () => { clearCache(); draw(); };
+  el.querySelectorAll('[data-hide]').forEach((b) => b.onclick = () => { store.set('desk:hide', [...new Set([...hid, b.dataset.hide])].slice(-200)); draw(); });
+  el.querySelector('[data-act=unhide]')?.addEventListener('click', () => { store.set('desk:hide', []); draw(); });
   const wireNews = () => { const m = el.querySelector('[data-act=news]'); if (m) m.onclick = () => { showAll = !showAll; el.querySelector('#news').outerHTML = newsHtml(showAll); wireNews(); }; };
   wireNews();
   try { localStorage.setItem('bd:newsSeen', NEWS[0].date); } catch { /* private mode */ }
-  liveCount = live.length;
+  liveCount = liveAll.length;
   fillBets(el.querySelector('#bb')).catch((e) => { el.querySelector('#bb').innerHTML = `<h2>Best bets</h2><div class="empty">Couldn’t build best bets right now (${esc(e.message)}). Try Refresh.</div>`; });
   }
   await draw();
@@ -107,7 +110,7 @@ async function fillBets(box) {
     <p class="stamp" style="margin-top:0">Logged at the line shown when the page is opened before kickoff and frozen at kickoff. Record started Nov 16, 2026.</p>
     ${straight.length ? `<div class="grid g3">${straight.map(card).join('')}</div>` : '<div class="empty">Nothing clears the bar right now. That happens; no bet is a fine bet.</div>'}
     ${legs.length ? `<div class="sec"><h2 style="font-size:20px">Teaser legs</h2><p class="sub">${legs.length >= 2 ? `Pair any two as a 6-point, 2-team teaser at −110 (each leg needs 72.4%).` : 'One qualifying leg so far; it needs a partner for a 2-team teaser.'}</p><div class="grid g3">${legs.map(card).join('')}</div></div>` : ''}
-    ${howTo('How the weights work', `<p>Each tool is scored on games it hadn’t seen: research systems on seasons after they were published, Matrix systems on games after they were found, Line Life rules on 2014–2025, The Juice and Cap’n Cash on their own graded reads. Each record is pulled toward break-even as if it had 150 more games at exactly break-even, so a hot 20-game start barely counts. A bet’s strength is its best tool in full, plus a quarter of each other tool that agrees, minus any tool on the other side. 2.5+ points over break-even is a best bet; 1 to 2.5 is a lean.</p>
+    ${(() => { if (store.get('how:bets', null) === null) store.set('how:bets', false); return ''; })()}${howTo('How the weights work', `<p>Each tool is scored on games it hadn’t seen: research systems on seasons after they were published, Matrix systems on games after they were found, Line Life rules on 2014–2025, The Juice and Cap’n Cash on their own graded reads. Each record is pulled toward break-even as if it had 150 more games at exactly break-even, so a hot 20-game start barely counts. A bet’s strength is its best tool in full, plus a quarter of each other tool that agrees, minus any tool on the other side. 2.5+ points over break-even is a best bet; 1 to 2.5 is a lean.</p>
       <table class="t" style="margin-top:8px"><tr><th>Tool</th><th class="r">Record it’s judged on</th><th class="r">Weight</th></tr>${sources.map((x) => `<tr><td>${esc(x.name)}</td><td class="r num">${x.w + x.l ? `${x.w}–${x.l}` : '—'}</td><td class="r num ${x.edge > 0 ? 'mint' : 'dim'}">${x.edge > 0 ? '+' + (x.edge * 100).toFixed(1) + ' pts' : 'none'}</td></tr>`).join('')}
       <tr><td>In the Paint pregame totals</td><td class="r num">see its page</td><td class="r num dim">none (under break-even)</td></tr><tr><td>Redzone touchdown model</td><td class="r num">—</td><td class="r num dim">no free prop prices to bet against</td></tr></table>`, 'bets')}`;
   wireHow(box);
