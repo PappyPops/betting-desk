@@ -85,6 +85,13 @@ export async function render(el) {
       <li>The <b>Outcome</b> column lets you test results: set what happened (or what you’re hoping for) and the summary shows what you’d collect. A push counts as a leg at even money, so its parlays shrink instead of losing.</li>
       <li>The tables below show <b>every possible result</b>: how many tickets cash and what you’d profit, for each number of winning legs and for each exact combination of winners.</li></ol>`, 'bt-rr');
 
+    // thumb-friendly entry: a sign toggle plus +100 / +10 / +1 (American) or +1 / +.1 / +.01 (decimal), and clear
+    const quick = (l, i) => {
+      const b = (op, label, extra = '') => `<button class="btn" data-q="${i}|${op}" ${extra} style="padding:3px 9px;font-size:13px;min-width:38px">${label}</button>`;
+      const sg = l.sg === 1 ? 1 : -1;
+      return `<span class="row" style="gap:5px;flex-wrap:nowrap">${fmt === 'american' ? b('sign', sg > 0 ? '+' : '−', 'title="Plus or minus"') + b('100', '100') + b('10', '10') + b('1', '1') : b('1', '+1') + b('.1', '+.1') + b('.01', '+.01')}${b('clear', '✕', 'title="Clear"')}</span>`;
+    };
+
     const settings = `<div class="card"><div class="grid g2" style="gap:10px 16px;align-items:end">
       <label class="dim" style="font-size:13px">Odds format<br><select data-k="fmt"><option value="american" ${fmt === 'american' ? 'selected' : ''}>American (−110)</option><option value="decimal" ${fmt === 'decimal' ? 'selected' : ''}>Decimal (1.91)</option></select></label>
       <label class="dim" style="font-size:13px">Number of legs<br><select data-k="n">${Array.from({ length: MAXN - 1 }, (_, i) => i + 2).map((v) => `<option ${v === n ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
@@ -93,10 +100,11 @@ export async function render(el) {
       <label class="dim" style="font-size:13px">Stake type<br><select data-k="stakeType"><option value="bet" ${S.stakeType === 'bet' ? 'selected' : ''}>Stake per bet</option><option value="total" ${S.stakeType === 'total' ? 'selected' : ''}>Total stake (split evenly)</option></select></label>
       <label class="dim" style="font-size:13px">Amount ($)<br><input data-k="amount" class="num" inputmode="decimal" value="${esc(S.amount)}" style="width:110px"></label></div></div>`;
 
-    const legsCard = `<div class="card" style="margin-top:12px"><div style="overflow-x:auto"><table class="t"><tr><th>#</th><th>Pick (optional)</th><th>Outcome</th><th class="r">Odds</th></tr>
+    const legsCard = `<div class="card" style="margin-top:12px"><div style="overflow-x:auto"><table class="t"><tr><th>#</th><th>Pick (optional)</th><th>Outcome</th><th>Tap to enter odds</th><th class="r">Odds</th></tr>
       ${S.legs.map((l, i) => `<tr><td class="num">${i + 1}</td>
         <td><input data-leg="${i}" data-f="t" value="${esc(l.t)}" placeholder="e.g. Chiefs −3" style="width:100%;min-width:130px"></td>
         <td><select data-leg="${i}" data-f="o"><option value="W" ${l.o === 'W' ? 'selected' : ''}>Winner</option><option value="L" ${l.o === 'L' ? 'selected' : ''}>Loser</option><option value="P" ${l.o === 'P' ? 'selected' : ''}>Push</option></select></td>
+        <td>${quick(l, i)}</td>
         <td class="r"><input data-leg="${i}" data-f="a" class="num" inputmode="decimal" value="${esc(l.a)}" placeholder="${fmt === 'decimal' ? '1.91' : '−110'}" style="width:92px;text-align:right;${l.a && decsRaw[i] === null ? 'border-color:var(--clay)' : ''}"></td></tr>`).join('')}</table></div>
       <div class="row" style="margin-top:8px;justify-content:space-between;flex-wrap:wrap;gap:8px"><span class="dim" style="font-size:12.5px">${ready ? '' : 'Enter a price for every leg to see results. '}${fmt === 'american' ? 'American odds are +100 or higher, or −100 or lower.' : 'Decimal odds are above 1.00.'}</span><button class="btn" data-act="reset" style="padding:3px 10px;font-size:12px">Reset</button></div></div>`;
 
@@ -167,6 +175,21 @@ export async function render(el) {
     save(); paint();
   };
   const onClick = (e) => {
+    const qb = e.target.closest('[data-q]');
+    if (qb) {
+      const [i, op] = qb.dataset.q.split('|'), l = S.legs[+i];
+      if (S.fmt === 'american') {
+        const v = Number(String(l.a).replace(/[^0-9+\-.]/g, '')) || 0;
+        let sg = l.sg === 1 ? 1 : -1, mag = Math.abs(v);
+        if (v) sg = v > 0 ? 1 : -1;
+        if (op === 'sign') sg = -sg; else if (op === 'clear') mag = 0; else mag = Math.min(9999, mag + Number(op));
+        l.sg = sg; l.a = mag ? (sg > 0 ? '+' : '-') + mag : '';
+      } else {
+        const v = Number(l.a) || 0;
+        l.a = op === 'clear' ? '' : String(+(v + Number(op)).toFixed(2));
+      }
+      save(); paint(); return;
+    }
     const b = e.target.closest('[data-act]'), r = e.target.closest('[data-pick]');
     if (b?.dataset.act === 'reset') { Object.assign(S, JSON.parse(JSON.stringify(DEFAULT))); save(); paint(); }
     else if (b?.dataset.act === 'more') { S.all = !S.all; paint(); }

@@ -6,7 +6,7 @@
 // comes from the earliest kickoff window (games that start together race the same way).
 // While games are on, ESPN's free scoring plays are checked every minute and every TD is marked with the game clock
 // and the time this page first saw it.
-import { esc, pct, fmtTime, fmtDay, footNote, howTo, wireHow, store, seg, onSeg, clearCache } from './core.js?v=202611301922';
+import { esc, pct, fmtTime, fmtDay, footNote, howTo, wireHow, store, seg, onSeg, clearCache, apiAll } from './core.js?v=202611301922';
 import { redzoneData } from './redzone.js?v=202611301922';
 import { amOf } from './rr.js?v=202611301922';
 
@@ -29,6 +29,10 @@ export async function render(el) {
   let feed = new Map(); // game id -> [{ name, type, period, clock, seen }]
   let firstPull = true; // touchdowns already on the board when the page opens get no 'seen' time
   const seenAt = store.get('first:seen', {});
+  // season history: how often each player has scored a game's first TD, and the whole day's first TD (table filled by the firsttd function)
+  const hist = new Map();
+  try { for (const r of await apiAll('first_tds?select=player,day_first&player=not.is.null', { ttl: 600_000 })) { const k = norm(r.player), h = hist.get(k) ?? { g: 0, d: 0 }; h.g++; if (r.day_first) h.d++; hist.set(k, h); } } catch { /* table not set up yet: no counts */ }
+  const ftdChip = (name) => { const h = hist.get(norm(name)); return h ? ` <span class="chip" style="font-size:10px" title="Times he has scored his game’s first TD this season, and the whole day’s first TD">🥇 ${h.g} game${h.g === 1 ? '' : 's'}${h.d ? ` · ${h.d} day` : ''}</span>` : ''; };
 
   // per game: every listed player's rate and chance to score the game's first TD
   function gameModel(c) {
@@ -69,6 +73,10 @@ export async function render(el) {
   const scored = (x, gid) => { const l = feed.get(String(gid)) || []; const i = l.findIndex((t) => norm(t.name) === norm(x.name)); return i < 0 ? null : { ...l[i], first: i === 0 }; };
   const stamp = (t) => `${t.period ? `Q${t.period}` : ''} ${t.clock ?? ''}${t.seen ? ` · seen ${new Date(t.seen).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}` : ''}`;
 
+  // newest first: the time this page saw it live, or (for TDs already on the board when it opened) kickoff plus game time played, stretched to real time
+  const secsOf = (c) => { const [m, x] = String(c ?? '0:0').split(':'); return (Number(m) || 0) * 60 + (Number(x) || 0); };
+  const recent = (t) => t.seen > 0 ? t.seen : new Date(t.c.g.start_time).getTime() + (((t.period || 1) - 1) * 900 + (900 - secsOf(t.clock))) * 2400;
+
   function draw() {
     const dayCards = cards.filter((c) => etDay(c.g.start_time) === st.day).sort((a, b) => new Date(a.g.start_time) - new Date(b.g.start_time));
     const models = dayCards.map(gameModel);
@@ -84,7 +92,7 @@ export async function render(el) {
     const live = dayCards.some((c) => c.g.state === 'in');
     const mark = (x, gid, firstOnly) => { const s = scored(x, gid); if (!s) return ''; return s.first ? `<div style="font-size:12px" class="gold">✓ First TD of the game · ${esc(stamp(s))}</div>` : firstOnly ? `<div style="font-size:12px" class="mint">Scored later · ${esc(stamp(s))}</div>` : `<div style="font-size:12px" class="mint">TD · ${esc(stamp(s))}</div>`; };
     const pRow = (x, p, c, extra = '') => { const s = scored(x, c.g.id); return `<div class="row" style="justify-content:space-between;padding:7px 0;border-top:1px solid var(--line);${s?.first ? 'background:linear-gradient(90deg,#f0b42926,transparent 70%);' : s ? 'background:linear-gradient(90deg,#3fb9861a,transparent 70%);' : ''}">
-      <span class="team">${x.shot ? `<img class="logo" style="width:30px;height:30px;border-radius:50%;object-fit:cover;background:var(--surface2)" src="${esc(x.shot)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}<span><b>${esc(x.name)}</b> <span class="dim">${esc(x.pos)} · ${esc(x.espnTeam.abbr)}${extra}</span>
+      <span class="team">${x.shot ? `<img class="logo" style="width:30px;height:30px;border-radius:50%;object-fit:cover;background:var(--surface2)" src="${esc(x.shot)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}<span><b>${esc(x.name)}</b>${ftdChip(x.name)} <span class="dim">${esc(x.pos)} · ${esc(x.espnTeam.abbr)}${extra}</span>
         <div class="dim" style="font-size:11.5px">${esc(why(x, c))}</div>${mark(x, c.g.id, true)}</span></span>
       <span style="text-align:right;white-space:nowrap"><b class="disp num" style="font-size:20px">${pct(p, 1)}</b><div class="dim" style="font-size:11px">fair ${fair(p)}</div></span></div>`; };
 
@@ -105,7 +113,7 @@ export async function render(el) {
         ${dayList.map((r, i) => pRow(r.x, r.pDay, r.c, ` · ${esc(r.c.g.data.away.abbr)} @ ${esc(r.c.g.data.home.abbr)} · #${i + 1}`)).join('') || '<div class="dim">No lines for this day yet.</div>'}
         <div class="dim" style="font-size:12px;margin-top:6px">Chance there’s a TD in that window at all: ${pct(anyEarly)}. Even the favorite here is a long shot; that’s the nature of this bet.</div></div>
       <div class="card"><b>TDs so far</b>
-        ${allTD.length ? allTD.sort((a, b) => (b.seen - a.seen) || (new Date(b.c.g.start_time) - new Date(a.c.g.start_time)) || (b.period - a.period)).map((t) => `<div style="padding:6px 0;border-top:1px solid var(--line);font-size:13px"><b>${esc(t.name)}</b> <span class="dim">${esc(t.team ?? '')} · ${esc(t.c.g.data.away.abbr)} @ ${esc(t.c.g.data.home.abbr)}</span>${t.i === 0 ? ' <span class="chip gold" style="font-size:10px">first of game</span>' : ''}
+        ${allTD.length ? allTD.sort((a, b) => recent(b) - recent(a)).map((t) => `<div style="padding:6px 0 6px 8px;border-top:1px solid var(--line);border-left:3px solid ${t.i === 0 ? 'var(--gold)' : 'var(--mint)'};font-size:13px"><b>${esc(t.name)}</b> <span class="dim">${esc(t.team ?? '')} · ${esc(t.c.g.data.away.abbr)} @ ${esc(t.c.g.data.home.abbr)}</span>${t.i === 0 ? ' <span class="chip gold" style="font-size:10px">first of game</span>' : ' <span class="chip mint" style="font-size:10px">later TD</span>'}
           <div class="dim" style="font-size:12px">${esc(stamp(t))} · ${esc(t.type)}</div></div>`).join('') : `<div class="dim" style="font-size:13px;margin-top:6px">${dayCards.some((c) => new Date(c.g.start_time).getTime() <= Date.now()) ? 'No touchdowns yet.' : 'Nothing yet. This fills in once games kick off.'}</div>`}</div></div>
     <div class="sec"><h2>Every game: top 4 to score first</h2><div class="grid g2">${models.map((g) => { const c = g.c, first = (feed.get(String(c.g.id)) || [])[0];
       return `<div class="card"><div class="row" style="justify-content:space-between;font-size:13px"><b>${esc(c.g.data.away.short)} @ ${esc(c.g.data.home.short)}</b><span class="dim">${esc(fmtDay(c.g.start_time))} ${esc(fmtTime(c.g.start_time))}</span></div>
