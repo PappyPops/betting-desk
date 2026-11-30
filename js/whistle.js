@@ -1,9 +1,9 @@
 // At the Whistle: NFL live player props at the end of Q1, halftime and the end of Q3. Each ticket is the projected
 // final against the line at that moment, locked at the whistle and graded on the final box score.
-import { api, apiAll, ago, esc, fmtTime, fmtDay, pct, sgn, seg, onSeg, store, howTo, wireHow, footNote, clearCache } from './core.js?v=202611291830';
-import { STATS, TYPE_GROUP, propData, project, atWhistle, boxVal, calibrate } from './propmodel.js?v=202611291830';
-import { trackBtn } from './mybets.js?v=202611291830';
-import { ncdf } from './core.js?v=202611291830';
+import { api, apiAll, ago, esc, fmtTime, fmtDay, pct, sgn, seg, onSeg, store, howTo, wireHow, footNote, clearCache } from './core.js?v=202611301839';
+import { STATS, TYPE_GROUP, propData, project, atWhistle, boxVal, calibrate } from './propmodel.js?v=202611301839';
+import { trackBtn } from './mybets.js?v=202611301839';
+import { ncdf } from './core.js?v=202611301839';
 
 const QN = { 0: 'Live', 1: 'End Q1', 2: 'Halftime', 3: 'End Q3' };
 const NEED = { over: 0.6, under: 0.58 }; // overs need more of an edge than unders
@@ -84,7 +84,7 @@ export async function render(el) {
   el.innerHTML = '<div class="loading">Reading the tape…</div>';
   let T = null;
   async function load() {
-    try { T = await tickets(); const now = Date.now(); T.sched = await api(`games?select=id,start_time,state,home,away,home_score,away_score&league=eq.nfl&start_time=gte.${encodeURIComponent(new Date(now - 6 * 3600e3).toISOString())}&start_time=lt.${encodeURIComponent(new Date(now + 8 * 86400e3).toISOString())}&order=start_time.asc`, { ttl: 60_000 }).catch(() => []); } catch (e) { el.innerHTML = `<div class="err">Couldn’t load (${esc(e.message)}). Try Refresh.</div>`; return; }
+    try { T = await tickets(); T.legacy = await fetch(new URL('../data/grok-whistle-2026.json', import.meta.url)).then((r) => r.ok ? r.json() : []).catch(() => []); const now = Date.now(); T.sched = await api(`games?select=id,start_time,state,home,away,home_score,away_score&league=eq.nfl&start_time=gte.${encodeURIComponent(new Date(now - 6 * 3600e3).toISOString())}&start_time=lt.${encodeURIComponent(new Date(now + 8 * 86400e3).toISOString())}&order=start_time.asc`, { ttl: 60_000 }).catch(() => []); } catch (e) { el.innerHTML = `<div class="err">Couldn’t load (${esc(e.message)}). Try Refresh.</div>`; return; }
     draw();
   }
   function draw() {
@@ -149,6 +149,17 @@ export async function render(el) {
           ${ls ? (liveT.length ? `<div class="grid g2">${liveT.map(card).join('')}</div>` : '<div class="empty">No live-line ticket right now. A ticket needs DraftKings’ live number on the player and a 58%+ shot against it; it updates every minute.</div>') : ''}</div>
         ${lockedSec}</div>`;
     }
+    // Grok-era record (Sep 27 – Nov 18), loaded from a static file: a different model than today's, so it sits apart from the Season tile
+    const LG = T.legacy || [];
+    const lg = (f) => LG.filter(f).reduce((a, t) => { a[t.x === 'H' ? 'w' : t.x === 'M' ? 'l' : 'p']++; return a; }, { w: 0, l: 0, p: 0 });
+    const lgRow = (lab, f) => { const t = lg(f); return `<tr><td>${lab}</td><td class="r num">${rt(t)}</td><td class="r num">${pct(rp(t), 0)}</td></tr>`; };
+    const MK = { pass_yds: 'Pass yds', rec_yds: 'Rec yds', receptions: 'Receptions', rush_yds: 'Rush yds', pass_td: 'Pass TD' };
+    const legacyHtml = LG.length ? `<details class="card" style="margin-top:12px"><summary style="cursor:pointer"><b>Before the rebuild: Grok build, ${esc(LG[0].d.slice(5).replace('-', '/'))} to ${esc(LG[LG.length - 1].d.slice(5).replace('-', '/'))}</b> · <span class="num">${rt(lg(() => true))}</span> · ${pct(rp(lg(() => true)), 0)}</summary>
+      <p class="dim" style="font-size:12.5px;margin:8px 0">${LG.length} tickets locked at the whistle and graded on final box scores, all against the pregame prop line (not a live number). A different model than the current one, so it’s kept apart from the Season tile.</p>
+      <div style="overflow-x:auto"><table class="t"><tr><th></th><th class="r">Record</th><th class="r">Hit</th></tr>
+      ${lgRow('Overs', (t) => t.s === 'over')}${lgRow('Unders', (t) => t.s === 'under')}
+      ${lgRow('End Q1', (t) => t.q === 'q1')}${lgRow('Halftime', (t) => t.q === 'q2')}${lgRow('End Q3', (t) => t.q === 'q3')}
+      ${Object.entries(MK).flatMap(([k, l]) => [lgRow(`${l} over`, (t) => t.m === k && t.s === 'over'), lgRow(`${l} under`, (t) => t.m === k && t.s === 'under')]).join('')}</table></div></details>` : '';
     const wkSel = st.wk === 'all' ? (weeks[weeks.length - 1] ?? null) : Number(st.wk);
     const ticketsWk = shown.filter((t) => t.result && t.week === wkSel).sort((a, b) => a.q - b.q || b.pS - a.pS);
     el.innerHTML = `
@@ -165,6 +176,7 @@ export async function render(el) {
       <div class="card stat"><div class="k">Over</div><div class="v num">${rt(tally(graded.filter((t) => t.side === 'over')))}</div><div class="s">${pct(rp(tally(graded.filter((t) => t.side === 'over'))), 0)}</div></div>
       <div class="card stat"><div class="k">Under</div><div class="v num">${rt(tally(graded.filter((t) => t.side === 'under')))}</div><div class="s">${pct(rp(tally(graded.filter((t) => t.side === 'under'))), 0)}</div></div>
       <div class="card stat"><div class="k">Whistles logged</div><div class="v num">${T.snaps.filter((s) => s.period >= 1 && s.period < 4).length}</div><div class="s">since Nov 19, 2026</div></div></div>
+    ${legacyHtml}
     <div class="row" style="margin:14px 0;gap:8px;flex-wrap:wrap">${seg('src', [['live', 'Live line'], ['pregame', 'Pregame line'], ['all', 'Both']], st.src)} ${seg('q', [['all', 'All'], ['1', 'Q1'], ['2', 'Half'], ['3', 'Q3']], st.q)} ${seg('ty', [['all', 'All'], ['Pass', 'Pass'], ['Rush', 'Rush'], ['Rec', 'Rec']], st.ty)} ${seg('pos', [['all', 'All'], ['QB', 'QB'], ['RB', 'RB'], ['WR', 'WR'], ['TE', 'TE']], st.pos)}
       ${weeks.length ? seg('wk', [['all', 'All weeks'], ...weeks.map((w) => [String(w), `Wk ${w}`])], st.wk) : ''}</div>
     <div class="sec"><h2>Best at the whistle</h2><p class="sub">Open tickets from games still being played, ranked by chance to hit.</p>
