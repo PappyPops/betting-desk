@@ -74,7 +74,7 @@ export async function render(el) {
   const chip = (t) => `<span class="chip ${t === 'SIZZLING' ? 'gold' : t === 'FADING' ? 'clay' : t === 'LAST CALL' ? 'clay' : t === 'FRESH' ? 'mint' : ''}" style="font-size:10.5px">${t}</span>`;
   function card(a, i, lead) {
     return `<div class="card" data-open="${a.g.num}" style="cursor:pointer">
-      <div class="row" style="gap:10px">${a.g.img ? `<img src="${esc(a.g.img)}" alt="" width="64" height="37" style="border-radius:6px;object-fit:cover">` : ''}
+      <div class="row" style="gap:10px">${a.g.img ? `<img src="${esc(a.g.img)}" alt="" width="64" height="37" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display='none'" style="border-radius:6px;object-fit:cover">` : ''}
         <div style="flex:1;min-width:0"><div class="dim" style="font-size:12px">${i !== null ? `#${i + 1} · ` : ''}$${a.price} · No. ${a.g.num}</div><div class="disp" style="font-size:19px;line-height:1.15">${esc(a.g.name)}</div></div></div>
       <div style="margin:6px 0">${a.tags.map(chip).join(' ')}</div>
       <div style="font-size:13px">${esc(blurb(a))}</div>

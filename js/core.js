@@ -3,10 +3,25 @@ export const SB_URL = 'https://itjzenhpkxmlvjokwfrd.supabase.co';
 export const SB_KEY = 'sb_publishable_iW4n0LsySCpRofMEsyo1MQ_ClfZ9zet'; // public read-only key (row-level security allows reads only)
 
 const cache = new Map();
+// One data request with a timeout and up to two quiet retries (network blips, 429/5xx), so one slow moment doesn't blank a page.
+async function sbFetch(url) {
+  let err;
+  for (let i = 0; i < 3; i++) {
+    const ac = new AbortController(), t = setTimeout(() => ac.abort(), 25_000);
+    try {
+      const r = await fetch(url, { headers: { apikey: SB_KEY }, signal: ac.signal });
+      if (r.ok || (r.status < 500 && r.status !== 429 && r.status !== 408)) return r;
+      err = new Error(`Data request failed (${r.status})`);
+    } catch (e) { err = e.name === 'AbortError' ? new Error('Data request timed out') : e; }
+    finally { clearTimeout(t); }
+    await new Promise((res) => setTimeout(res, 700 * (i + 1)));
+  }
+  throw err;
+}
 export async function api(path, { ttl = 60_000 } = {}) {
   const hit = cache.get(path);
   if (hit && Date.now() - hit.t < ttl) return hit.v;
-  const r = await fetch(`${SB_URL}/rest/v1/${path}`, { headers: { apikey: SB_KEY } });
+  const r = await sbFetch(`${SB_URL}/rest/v1/${path}`);
   if (!r.ok) throw new Error(`Data request failed (${r.status})`);
   const v = await r.json();
   cache.set(path, { t: Date.now(), v });
@@ -18,7 +33,7 @@ export async function apiAll(path, { ttl = 60_000, page = 1000 } = {}) {
   if (hit && Date.now() - hit.t < ttl) return hit.v;
   const out = [];
   for (let off = 0; off < 50_000; off += page) {
-    const r = await fetch(`${SB_URL}/rest/v1/${path}${path.includes('?') ? '&' : '?'}limit=${page}&offset=${off}`, { headers: { apikey: SB_KEY } });
+    const r = await sbFetch(`${SB_URL}/rest/v1/${path}${path.includes('?') ? '&' : '?'}limit=${page}&offset=${off}`);
     if (!r.ok) throw new Error(`Data request failed (${r.status})`);
     const rows = await r.json();
     out.push(...rows);

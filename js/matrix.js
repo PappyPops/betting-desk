@@ -52,11 +52,13 @@ export function matrixData() {
 }
 async function buildMatrix() {
   const now = new Date();
+  // the systems file and NFL history are required; live NFL lines and the college/NBA game lists degrade to empty instead of failing the page
+  const soft = (p) => p.catch((e) => { console.warn('matrix: optional data missing', e); return []; });
   const [file, hist, nflLive, cfbRows, nbaRows] = await Promise.all([
     systemsFile(), nflHist(),
-    loadGames({ league: 'nfl', from: new Date(now.getTime() - 6 * 3600e3).toISOString(), to: new Date(now.getTime() + 12 * 86400e3).toISOString() }),
-    loadGames({ league: 'cfb', from: '2026-08-01', ttl: 300_000 }),
-    loadGames({ league: 'nba', from: '2026-10-20', ttl: 300_000 }),
+    soft(loadGames({ league: 'nfl', from: new Date(now.getTime() - 6 * 3600e3).toISOString(), to: new Date(now.getTime() + 12 * 86400e3).toISOString() })),
+    soft(loadGames({ league: 'cfb', from: '2026-08-01', ttl: 300_000 })),
+    soft(loadGames({ league: 'nba', from: '2026-10-20', ttl: 300_000 })),
   ]);
   await new Promise((r) => setTimeout(r, 0));
   const liveById = new Map(nflLive.map((g) => [g.id, g]));
@@ -133,7 +135,13 @@ async function buildMatrix() {
 export async function render(el) {
   const st = { tab: store.get('mx2:tab', 'week'), lg: store.get('mx2:lg', 'NFL'), kind: 'all', tier: 'all', q: '', open: null };
   el.innerHTML = '<div class="loading">Loading 464 systems and rebuilding every rule…</div>';
-  const { now, file, hist, NG, CG, NB, ctx, systems, caches, exact, close, checked, sinceAll, sinceBadged, cfbWeeks, nflWeeks, researchUpcoming, upcoming, boards } = await matrixData();
+  let M;
+  try { M = await matrixData(); } catch (e) {
+    el.innerHTML = `<div class="err">Matrix couldn’t load its data (${esc(e.message)}). <button class="btn" data-act="retry" style="margin-left:8px">Try again</button></div>`;
+    el.querySelector('[data-act=retry]').onclick = () => { clearCache(); render(el); };
+    return;
+  }
+  const { now, file, hist, NG, CG, NB, ctx, systems, caches, exact, close, checked, sinceAll, sinceBadged, cfbWeeks, nflWeeks, researchUpcoming, upcoming, boards } = M;
 
   function sysRow(s) {
     const r = s.record, sr = rate(s.since);
