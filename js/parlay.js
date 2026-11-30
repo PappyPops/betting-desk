@@ -2,15 +2,15 @@
 // A leg's chance starts from the market's own price with the book's cut removed (a coin flip at -110/-110).
 // When the Today page's best bets back that exact side, its graded edge is added. The ticket's chance is the legs
 // multiplied together, which is right for different games; same-game legs get flagged because they move together.
-import { games, esc, logo, line, odds, pct, decOdds, fmtDay, fmtTime, store, copy } from './core.js?v=202611301922';
-import { bestBets } from './bets.js?v=202611301922';
+import { games, esc, logo, line, odds, pct, decOdds, fmtDay, fmtTime, store, copy } from './core.js?v=202611301929';
+import { bestBets } from './bets.js?v=202611301929';
 
 const LG = [['nfl', 'NFL'], ['cfb', 'College FB'], ['nba', 'NBA']];
 const amOf = (dec) => dec >= 2 ? Math.round((dec - 1) * 100) : Math.round(-100 / (dec - 1));
 const noVig = (a, b) => { const x = 1 / decOdds(a), y = 1 / decOdds(b); return x / (x + y); };
 
 export async function mountParlay(el) {
-  const st = { lg: store.get('parlay:lg', 'nfl'), legs: store.get('parlay:legs', []), bookOdds: store.get('parlay:book', '') };
+  const st = { note: '', lg: store.get('parlay:lg', 'nfl'), legs: store.get('parlay:legs', []), bookOdds: store.get('parlay:book', '') };
   const save = () => { store.set('parlay:legs', st.legs); store.set('parlay:book', st.bookOdds); };
   el.innerHTML = '<div class="loading">Loading the slate…</div>';
   const now = new Date();
@@ -66,6 +66,8 @@ export async function mountParlay(el) {
       <div class="row" style="gap:8px;flex-wrap:wrap">${LG.map(([k, n]) => `<button class="btn ${k === st.lg ? 'on' : ''}" data-plg="${k}" style="${k === st.lg ? 'background:var(--gold);color:#111' : ''}">${n}</button>`).join('')}
         <select data-p="game" style="background:var(--surface2);color:inherit;border:1px solid var(--line2);border-radius:6px;padding:4px 6px;max-width:100%"><option value="">Add a leg: pick a game…</option>${lgGames.map((g) => `<option value="${g.id}">${esc(fmtDay(g.start_time))} · ${esc(g.data.away.short)} @ ${esc(g.data.home.short)}</option>`).join('')}</select></div>
       <div id="legpick"></div>
+      <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:12px;padding-top:10px;border-top:1px solid var(--line)"><span style="font-size:13px"><b>Build it for me:</b> <span class="dim">the best-valued legs from the Today page’s best bets, one per game</span></span>${[3, 4, 5].map((n) => `<button class="btn" data-build="${n}">${n} legs</button>`).join('')}</div>
+      ${st.note ? `<div class="dim" style="font-size:12.5px;margin-top:6px">${esc(st.note)}</div>` : ''}
     </div>
     ${live.length ? `<div class="card" style="margin-top:12px">
       <table class="t"><tr><th>Leg</th><th class="r">Odds</th><th class="r">Chance</th><th class="r">Value</th><th></th></tr>
@@ -89,11 +91,29 @@ export async function mountParlay(el) {
 
     el.querySelectorAll('[data-plg]').forEach((b) => b.onclick = () => { st.lg = b.dataset.plg; store.set('parlay:lg', st.lg); draw(); });
     el.querySelector('[data-p=game]').onchange = (e) => pickLeg(e.target.value);
+    el.querySelectorAll('[data-build]').forEach((b) => b.onclick = () => autoBuild(Number(b.dataset.build)));
     el.querySelectorAll('[data-rm]').forEach((b) => b.onclick = () => { st.legs.splice(Number(b.dataset.rm), 1); save(); draw(); });
     el.querySelectorAll('[data-lodds]').forEach((b) => b.onchange = () => { const v = Number(String(b.value).replace(/[^0-9+-]/g, '')); if (Math.abs(v) >= 100) { st.legs[Number(b.dataset.lodds)].odds = v; save(); } draw(); });
     const bk = el.querySelector('[data-p=book]'); if (bk) bk.onchange = () => { const v = String(bk.value).replace(/[^0-9+-]/g, ''); st.bookOdds = v === '' || Math.abs(Number(v)) < 100 ? '' : Number(v); save(); draw(); };
     el.querySelector('[data-p=copy]')?.addEventListener('click', () => copy(live.map((x) => `${x.label} (${odds(x.l.odds)})`).join(', ') + ` — parlay ${odds(amOf(bookDec))}`));
     el.querySelector('[data-p=clear]')?.addEventListener('click', () => { st.legs = []; st.bookOdds = ''; save(); draw(); });
+  }
+  // Pick the best-valued legs: Today's best bets (graded edge over the market's own price), one per game, no teasers, games not yet started.
+  function autoBuild(n) {
+    const seen = new Set(), pick = [];
+    for (const b of [...bb.values()].sort((a, c) => c.score - a.score)) {
+      if (b.market === 'teaser' || !G.has(String(b.gid)) || seen.has(String(b.gid))) continue;
+      const g = G.get(String(b.gid)), isML = b.market === 'ml';
+      const odds = isML ? Number(b.side === 'home' ? g.ml_home : g.ml_away) : -110, opp = isML ? Number(b.side === 'home' ? g.ml_away : g.ml_home) : -110;
+      if (!Number.isFinite(odds) || Math.abs(odds) < 100) continue;
+      seen.add(String(b.gid));
+      pick.push({ gid: String(b.gid), market: b.market, side: b.side, line: isML ? null : b.line, odds, mOdds: odds, oppOdds: Number.isFinite(opp) ? opp : -110 });
+      if (pick.length === n) break;
+    }
+    if (!pick.length) { st.note = 'No best bets are on the board right now, so there is nothing to build from. Check back closer to game time.'; draw(); return; }
+    st.legs = pick; st.bookOdds = '';
+    st.note = pick.length < n ? `Only ${pick.length} leg${pick.length === 1 ? '' : 's'} clear${pick.length === 1 ? 's' : ''} the bar right now. Adding weaker legs would just stack more of the book’s cut, so this stops at ${pick.length}.` : `Built from the top ${n} by graded edge, each from a different game. Edit any leg’s odds to match your book, or tap ✕ to swap one out.`;
+    save(); draw();
   }
   // choose market and side for a game, with the current numbers filled in
   function pickLeg(gid) {

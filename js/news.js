@@ -1,6 +1,10 @@
 // What's new: the changes worth knowing about, newest first. Add an entry for each real feature, not for fixes.
 // tool = the page it links to (the sidebar id), or null.
 export const NEWS = [
+  { date: '2026-11-30', tool: 'council', title: 'Betting Council: records by sport', text: 'Under the five record tiles, a card for each sport (NFL, college football, NBA, college basketball, NHL, MLB) and props, showing how Grok, Muse, Gemini and Claude have each done there.' },
+  { date: '2026-11-30', tool: 'tease', title: 'Tease Me builds the parlay', text: 'Pick 3, 4 or 5 legs and it builds the ticket from today’s best-valued bets, one per game, then shows what it should pay.' },
+  { date: '2026-11-30', tool: 'slant', title: 'Slant gold cards', text: 'Props at +15% expected value or better get a gold card and their own filter and record, with a table showing whether higher EV really hits more.' },
+  { date: '2026-11-30', tool: 'desk', title: 'Today: hide games, see the channel', text: 'Live games show their TV channel and have a ✕ to hide the ones you don’t care about. The tool list is gone; it’s all in the menu.' },
   { date: '2026-11-29', tool: 'tools', title: 'New: Betting Tools', text: 'A new page in the left menu for free calculators. First up is the parlay round robin: enter your legs and prices, pick a parlay size, and see what every possible result pays, for each number of winners and each exact combination.' },
   { date: '2026-11-25', tool: 'whistle', title: 'At the Whistle: pick a game', text: 'A slate across the top with every game’s score and clock. Tap one to see its live tickets first, updated every minute, then what locked at each whistle (End Q3, Halftime, End Q1) below, with hits and misses once the game is final.' },
   { date: '2026-11-22', tool: 'first', title: 'Redzone FIRST', text: 'The top 15 to score the first touchdown of the day and the top 4 in every game, with why. During games it checks ESPN every minute and marks each touchdown with the game clock and the time it was seen.' },

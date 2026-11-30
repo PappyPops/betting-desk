@@ -1,7 +1,7 @@
-import { games, api, line, esc, logo, seg, onSeg, store, pct, fmtTime, fmtDay, howTo, wireHow, footNote, clearCache, sgn, unitsAt110 } from './core.js?v=202611301922';
-import { flagNow, loadFlags, gradeFlags, TRIG, historyNote, SNAPS_FROM } from './moves.js?v=202611301922';
-import { trackBtn } from './mybets.js?v=202611301922';
-import { nflHist } from './hist.js?v=202611301922';
+import { games, api, line, esc, logo, seg, onSeg, store, pct, fmtTime, fmtDay, howTo, wireHow, footNote, clearCache, sgn, unitsAt110 } from './core.js?v=202611301929';
+import { flagNow, loadFlags, gradeFlags, TRIG, historyNote, SNAPS_FROM } from './moves.js?v=202611301929';
+import { trackBtn } from './mybets.js?v=202611301929';
+import { nflHist } from './hist.js?v=202611301929';
 
 // Totals rules written up front (not mined from the data), then checked on two separate halves of history.
 export const CUTS = [
@@ -45,7 +45,9 @@ export async function render(el) {
     // grade the move signal across all three leagues (doesn't hold up the page)
     if (!flagRec) {
       const recent = (await Promise.all(['nfl', 'cfb', 'nba'].map((lg) => games({ league: lg, from: '2026-11-16', ttl: 300_000 })))).flat();
-      flagRec = gradeFlags(await loadFlags(recent)); draw();
+      const fl = await loadFlags(recent); flagRec = gradeFlags(fl);
+      // the one flag type with a proven history backing (NFL totals that fell 4+), tracked on its own
+      flagRec.hist = gradeFlags(fl.filter((f) => f.g.league === 'nfl' && historyNote('nfl', f)?.tone === 'mint')).all; draw();
     }
   }
 
@@ -151,7 +153,7 @@ export async function render(el) {
           : `<div style="font-size:13px;margin-top:6px;padding-top:6px;border-top:1px solid var(--line2)"><b class="mint">Get it at ${esc(pick(g, f, f.num))} or better.</b> <span class="clay">Pass past ${esc(pick(g, f, f.limit))}.</span>${h ? `<div class="mint" style="font-size:12.5px;margin-top:4px">${esc(h.text)}</div>` : ''}<div style="text-align:right;margin-top:6px"><button class="btn" data-tlb="${esc(g.id)}" style="padding:4px 10px;font-size:12px;margin-right:6px">Timeline</button>${trackBtn({ gid: String(g.id), market: f.mk, side: f.side, line: f.num, label: pick(g, f, f.num), game: `${team(g, 'away')} @ ${team(g, 'home')}`, start: g.start_time, tool: 'Line Life' })}</div></div>`; })()}
         <div class="dim" style="font-size:12px;margin-top:6px">Est. win chance <b class="${ch.strong ? 'gold' : ch.p < 0.5 ? 'clay' : ''}">${Math.round(ch.p * 100)}%</b> · ${ch.why.length ? esc(ch.why.join(' · ')) : 'the move alone (no proven edge, price only)'}</div></div>`; }).join('')}</div>` : '<div class="empty">No line has moved enough yet.</div>'}
       <div class="card" style="padding:4px 12px;overflow-x:auto;margin-top:12px"><table class="t"><tr><th>Does the flag work?</th><th class="r">Line kept moving past the flag</th><th class="r">Record at the flagged number</th></tr>
-        ${[['all', 'All leagues'], ...['nfl', 'cfb', 'nba'].flatMap((lg) => [[`${lg}:tot`, `${LGN[lg]} totals`], [`${lg}:sp`, `${LGN[lg]} spreads`]])].map(([k, lab]) => `<tr><td>${lab}</td><td class="r num">${flagRec ? clvCell(fr(k)) : '…'}</td><td class="r num">${flagRec ? recCell(fr(k)) : '…'}</td></tr>`).join('')}</table></div>
+        ${[['all', 'All leagues'], ...['nfl', 'cfb', 'nba'].flatMap((lg) => [[`${lg}:tot`, `${LGN[lg]} totals`], [`${lg}:sp`, `${LGN[lg]} spreads`]]), ['hist', 'Strong: NFL totals that fell 4+ (history-backed)']].map(([k, lab]) => `<tr><td>${lab}</td><td class="r num">${flagRec ? clvCell(fr(k)) : '…'}</td><td class="r num">${flagRec ? recCell(fr(k)) : '…'}</td></tr>`).join('')}</table></div>
       <p class="stamp">NFL history notes: TeamRankings’ opening and closing lines since 2008, graded at the close. Each flag is frozen the first time it fires (every line change has been saved since Nov 16, 2026) and graded at that number. “Kept moving” means the closing line ended up worse than the flagged number, so taking the flag beat the close. Break-even is 52.4% at −110. These rules were written before any flag was graded.</p></div>`;
 
     el.innerHTML = `
