@@ -1,4 +1,4 @@
-import { api, esc, seg, onSeg, store, pct, odds, line, fmtTime, fmtDay, howTo, wireHow, footNote, clearCache, ago, decOdds } from './core.js?v=202611302243';
+import { api, esc, seg, onSeg, store, pct, odds, line, fmtTime, fmtDay, howTo, wireHow, footNote, clearCache, ago, decOdds } from './core.js?v=202612022228';
 
 const LGS = [['nfl', 'NFL'], ['cfb', 'College'], ['nba', 'NBA']];
 const MK = { sp: 'Spread', tot: 'Total', ml: 'Moneyline' };
@@ -30,7 +30,7 @@ function units(r, o) { if (r === 'W') return o ? decOdds(o) - 1 : 100 / 110; if 
 
 export async function render(el) {
   const st = { lg: store.get('juice:lg', 'nfl'), show: store.get('juice:show', 'pre'), sort: store.get('juice:sort', 'time'), cat: 'all' };
-  let rows = [], bets = [], finals = new Map(), at = null, counts = {};
+  let rows = [], allRows = [], TOPS = [], bets = [], finals = new Map(), at = null, counts = {};
 
   async function load(quiet = false) {
     if (!quiet) el.innerHTML = '<div class="loading">Reading the splits…</div>';
@@ -42,6 +42,7 @@ export async function render(el) {
     ]);
     at = meta[0]?.data?.at ? new Date(meta[0].data.at) : null;
     counts = Object.fromEntries(LGS.map(([k]) => [k, latest.filter((r) => r.league === k && r.status === 'scheduled').length]));
+    allRows = latest;
     rows = latest.filter((r) => r.league === st.lg);
     bets = allBets;
     const ids = [...new Set(bets.map((b) => b.espn_id).filter(Boolean))];
@@ -57,6 +58,21 @@ export async function render(el) {
     let w = 0, l = 0, p = 0, u = 0;
     for (const b of list) { const r = grade(b, finals.get(b.espn_id)); if (!r) continue; if (r === 'W') w++; else if (r === 'L') l++; else p++; u += units(r, b.market === 'ml' ? b.odds : -110); }
     return { w, l, p, u, pct: w + l ? w / (w + l) : null };
+  }
+
+  // How a kind of read has actually done, graded: league + market (falls back to the whole league until there are 20 graded reads).
+  const wilson = (w, n) => { if (!n) return [null, null]; const z = 1.96, p = w / n, d = 1 + z * z / n, c = (p + z * z / (2 * n)) / d, m = z * Math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d; return [c - m, c + m]; };
+  const TIER = { elite: ['ELITE TRACK RECORD', 'var(--mint)'], plus: ['PROFITABLE SO FAR', 'var(--gold)'], build: ['BUILDING A RECORD', 'var(--muted)'], cold: ['COLD, HISTORY IS LOSING', 'var(--clay)'] };
+  function tierFor(lg, market) {
+    // each kind of read is judged on its own graded record only (market = null means every read in the league)
+    const base = record(TOPS.filter((b) => b.league === lg && (!market || b.market === market))), n = base.w + base.l, p = base.pct;
+    let t = 'build';
+    if (n >= 30 && p >= 0.58 && base.u > 0) t = 'elite'; else if (n >= 20 && p >= BE) t = 'plus'; else if (n >= 20 && p < 0.476) t = 'cold';
+    return { t, rec: base, n, scope: `${LGS.find((x) => x[0] === lg)?.[1] ?? lg} ${market ? MK[market].toLowerCase() + ' ' : ''}reads` };
+  }
+  function tierLine(lg, top) {
+    const x = tierFor(lg, top.market), [lab] = TIER[x.t];
+    return `<div style="font-size:12.5px;margin-top:6px;padding-top:6px;border-top:1px solid rgba(0,0,0,.2)"><b>${lab}</b> · ${esc(x.scope)}: ${x.rec.w}–${x.rec.l}${x.rec.p ? '–' + x.rec.p : ''}${x.n ? ` (${pct(x.rec.pct, 0)}, ${x.rec.u >= 0 ? '+' : ''}${x.rec.u.toFixed(1)}u)` : ''}</div>`;
   }
 
   function card(r) {
@@ -88,7 +104,7 @@ export async function render(el) {
       ${top ? `<div style="margin-top:10px;background:var(--gold);color:var(--gold-ink);border-radius:12px;padding:12px 14px">
         <div class="row" style="justify-content:space-between"><b style="font-size:11.5px;letter-spacing:.14em">THE READ</b><span style="font-size:12.5px"><b>${top.conf}</b> conf · <b>${pct(top.chance)}</b> market chance</span></div>
         <div class="disp" style="font-size:24px;font-weight:700">${esc(sideName(d, top.market, top.side))} ${lineTxt(top.market, top.market === 'ml' ? top.odds : top.line, top.side)}${top.market !== 'ml' && top.odds ? ` <span style="font-size:16px">(${odds(top.odds)})</span>` : ''}</div>
-        <div style="font-size:13.5px">${top.money}% of the money on ${esc(sideName(d, top.market, top.side))} with ${top.tix}% of the tickets${top.rlm ? ', and the line moved toward it against a lopsided public' : ''}.</div></div>`
+        <div style="font-size:13.5px">${top.money}% of the money on ${esc(sideName(d, top.market, top.side))} with ${top.tix}% of the tickets${top.rlm ? ', and the line moved toward it against a lopsided public' : ''}.</div>${tierLine(r.league, top)}</div>`
       : `<div class="dim" style="font-size:13px;margin-top:10px">No read. Tickets and money agree${(d.sig ?? []).length ? '' : ''}.</div>`}
     </div>`;
   }
@@ -103,11 +119,27 @@ export async function render(el) {
     if (st.sort === 'juice') list.sort((a, b) => ((b.data.sig ?? [])[0]?.conf ?? 0) - ((a.data.sig ?? [])[0]?.conf ?? 0));
 
     const tops = bets.filter((b) => b.is_top);
+    TOPS = tops;
     const all = record(tops), byMk = Object.fromEntries(['sp', 'tot', 'ml'].map((k) => [k, record(tops.filter((b) => b.market === k))]));
     const strong = record(tops.filter((b) => b.gap >= 25)), rlm = record(tops.filter((b) => b.rlm));
     const lgRec = record(tops.filter((b) => b.league === st.lg));
     const recTxt = (r) => r.w + r.l ? `${r.w}–${r.l}${r.p ? '–' + r.p : ''}` : '—';
     const loud = rows.filter((r) => r.status === 'scheduled' && (r.data.sig ?? []).length).map((r) => ({ r, s: r.data.sig[0] })).sort((a, b) => b.s.conf - a.s.conf).slice(0, 6);
+
+
+    // plays: upcoming reads, any sport, whose kind of read has a winning graded record; elite first
+    const plays = allRows.filter((r) => r.status === 'scheduled' && (r.data.sig ?? []).length).map((r) => ({ r, s: r.data.sig[0], x: tierFor(r.league, r.data.sig[0].market) })).filter((o) => o.x.t === 'elite' || o.x.t === 'plus').sort((a, b) => (b.x.t === 'elite') - (a.x.t === 'elite') || b.s.conf - a.s.conf);
+    const avoid = allRows.filter((r) => r.status === 'scheduled' && (r.data.sig ?? []).length && tierFor(r.league, r.data.sig[0].market).t === 'cold').length;
+    const trRow = (lg, mk) => { const list = tops.filter((b) => b.league === lg && (!mk || b.market === mk)), x = record(list), n = x.w + x.l; if (!n) return ''; const [lo, hi] = wilson(x.w, n), t = tierFor(lg, mk).t;
+      return `<tr><td>${LGS.find((q) => q[0] === lg)[1]}${mk ? ' · ' + MK[mk].toLowerCase() : ' · all reads'}</td><td class="r num">${x.w}–${x.l}${x.p ? '–' + x.p : ''}</td><td class="r num">${pct(x.pct, 1)}</td><td class="r num dim">${pct(lo, 0)}–${pct(hi, 0)}</td><td class="r num">${x.u >= 0 ? '+' : ''}${x.u.toFixed(1)}u</td><td class="r" style="color:${TIER[t][1]}">${n >= 20 ? TIER[t][0].split(',')[0].split(' ')[0] : 'Early'}</td></tr>`; };
+    const trackRows = LGS.map(([lg]) => trRow(lg, null) + ['sp', 'tot', 'ml'].map((mk) => trRow(lg, mk)).join('')).join('');
+    const playsHtml = `<div class="sec" style="margin-top:6px"><h2>Plays: reads with a winning record</h2>
+      ${plays.length ? `<div class="grid g3">${plays.map(({ r, s, x }) => `<div class="card hl" style="border-color:${TIER[x.t][1]}"><div class="dim" style="font-size:12px">${esc(r.data.away?.abbr)} @ ${esc(r.data.home?.abbr)} · ${esc(LGS.find((q) => q[0] === r.league)?.[1] ?? '')} · ${esc(fmtDay(r.start_time))} ${esc(fmtTime(r.start_time))}</div>
+        <div class="row" style="justify-content:space-between;margin-top:4px"><b class="disp" style="font-size:20px">${esc(sideName(r.data, s.market, s.side))} ${lineTxt(s.market, s.market === 'ml' ? s.odds : s.line, s.side)}</b><span class="chip gold">${s.conf}</span></div>
+        <div class="muted" style="font-size:12.5px">${MK[s.market]} · ${s.money}% money / ${s.tix}% tickets${s.rlm ? ' · moved' : ''}</div>
+        <div style="font-size:12px;margin-top:6px;color:${TIER[x.t][1]}"><b>${TIER[x.t][0]}</b> · ${esc(x.scope)} ${x.rec.w}–${x.rec.l} (${pct(x.rec.pct, 0)})</div></div>`).join('')}</div>` : '<div class="card dim">No upcoming read belongs to a kind of read with a winning record right now.</div>'}
+      <p class="stamp">${avoid ? `${avoid} upcoming read${avoid > 1 ? 's are' : ' is'} in a kind of read that has been losing (marked COLD on its card). ` : ''}Each kind of read is judged on its own record. Elite = 58%+ over 30+ graded reads and profitable. Profitable = above ${pct(BE, 1)} over 20+. Cold = below 47.6% over 20+. Everything else is still building. The range column is the 95% margin: a record over a small sample can look better than it is, so the low end of that range is the honest number.</p>
+      <div class="card" style="padding:4px 12px;margin-top:8px"><table class="t"><tr><th>Kind of read (graded gold reads)</th><th class="r">Record</th><th class="r">Win %</th><th class="r">95% range</th><th class="r">Units</th><th class="r">Status</th></tr>${trackRows}</table></div></div>`;
 
     el.innerHTML = `
     <div class="ph"><div><div class="kicker">Tickets vs. money</div><h1>The Juice</h1><p>Where the tickets are. Where the money is. When they split by 15 points or more, or the line moves against a lopsided public, that side is the read.</p></div>
@@ -125,6 +157,7 @@ export async function render(el) {
     </div>
     <p class="stamp">By market: spread ${recTxt(byMk.sp)} · total ${recTxt(byMk.tot)} · moneyline ${recTxt(byMk.ml)}. Tracking started Nov 16, 2026, so the sample is small; give it a few weeks before trusting any of it.</p>
     <div class="row" style="margin:14px 0 10px">${seg('lg', LGS.map(([k, l]) => [k, `${l} ${counts[k] ?? ''}`]), st.lg)}</div>
+    ${playsHtml}
     ${loud.length ? `<div class="sec" style="margin-top:6px"><h2>Loudest reads</h2><div class="grid g3">${loud.map(({ r, s }) => `<div class="card hl"><div class="dim" style="font-size:12px">${esc(r.data.away?.abbr)} @ ${esc(r.data.home?.abbr)} · ${esc(fmtDay(r.start_time))} ${esc(fmtTime(r.start_time))}</div>
       <div class="row" style="justify-content:space-between;margin-top:4px"><b class="disp" style="font-size:20px">${esc(sideName(r.data, s.market, s.side))} ${lineTxt(s.market, s.market === 'ml' ? s.odds : s.line, s.side)}</b><span class="chip gold">${s.conf}</span></div>
       <div class="muted" style="font-size:12.5px">${MK[s.market]} · ${s.money}% money / ${s.tix}% tickets${s.rlm ? ' · moved' : ''}</div></div>`).join('')}</div></div>` : ''}

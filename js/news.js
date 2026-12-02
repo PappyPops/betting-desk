@@ -1,6 +1,7 @@
 // What's new: the changes worth knowing about, newest first. Add an entry for each real feature, not for fixes.
 // tool = the page it links to (the sidebar id), or null.
 export const NEWS = [
+  { date: '2026-12-02', tool: 'juice', title: 'The Juice: plays with a track record', text: 'Every read now carries how that kind of read (sport and market) has actually graded: Elite at 58%+ over 30+ reads, Profitable above break-even, Cold when it is losing. A new Plays section lists only upcoming reads from winning kinds, with a table of every record and its 95% range so small samples are not mistaken for proof.' },
   { date: '2026-11-30', tool: 'council', title: 'Betting Council: records by sport', text: 'Under the five record tiles, a card for each sport (NFL, college football, NBA, college basketball, NHL, MLB) and props, showing how Grok, Muse, Gemini and Claude have each done there.' },
   { date: '2026-11-30', tool: 'tease', title: 'Tease Me builds the parlay', text: 'Pick 3, 4 or 5 legs and it builds the ticket from today’s best-valued bets, one per game, then shows what it should pay.' },
   { date: '2026-11-30', tool: 'slant', title: 'Slant gold cards', text: 'Props at +15% expected value or better get a gold card and their own filter and record, with a table showing whether higher EV really hits more.' },
