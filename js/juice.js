@@ -1,4 +1,4 @@
-import { api, esc, seg, onSeg, store, pct, odds, line, fmtTime, fmtDay, howTo, wireHow, footNote, clearCache, ago, decOdds } from './core.js?v=202612022228';
+import { api, esc, seg, onSeg, store, pct, odds, line, fmtTime, fmtDay, howTo, wireHow, footNote, clearCache, ago, decOdds } from './core.js?v=202612022237';
 
 const LGS = [['nfl', 'NFL'], ['cfb', 'College'], ['nba', 'NBA']];
 const MK = { sp: 'Spread', tot: 'Total', ml: 'Moneyline' };
@@ -29,7 +29,7 @@ function grade(b, g) {
 function units(r, o) { if (r === 'W') return o ? decOdds(o) - 1 : 100 / 110; if (r === 'L') return -1; return 0; }
 
 export async function render(el) {
-  const st = { lg: store.get('juice:lg', 'nfl'), show: store.get('juice:show', 'pre'), sort: store.get('juice:sort', 'time'), cat: 'all' };
+  const st = { lg: store.get('juice:lg', 'nfl'), show: store.get('juice:show', 'pre'), sort: store.get('juice:sort', 'time'), cat: 'all', open: new Set(store.get('juice:open', [])) };
   let rows = [], allRows = [], TOPS = [], bets = [], finals = new Map(), at = null, counts = {};
 
   async function load(quiet = false) {
@@ -63,9 +63,12 @@ export async function render(el) {
   // How a kind of read has actually done, graded: league + market (falls back to the whole league until there are 20 graded reads).
   const wilson = (w, n) => { if (!n) return [null, null]; const z = 1.96, p = w / n, d = 1 + z * z / n, c = (p + z * z / (2 * n)) / d, m = z * Math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d; return [c - m, c + m]; };
   const TIER = { elite: ['ELITE TRACK RECORD', 'var(--mint)'], plus: ['PROFITABLE SO FAR', 'var(--gold)'], build: ['BUILDING A RECORD', 'var(--muted)'], cold: ['COLD, HISTORY IS LOSING', 'var(--clay)'] };
-  function tierFor(lg, market) {
+  // sub-kinds: spread/moneyline dog vs favorite (a spread of 0 counts with the favorites), total over vs under
+  const subOf = (b) => b.market === 'tot' ? (b.side === 'a' ? 'over' : 'under') : b.market === 'sp' ? (Number(b.line) > 0 ? 'dog' : 'fav') : (Number(b.odds) > 0 ? 'dog' : 'fav');
+  const SUBS = { sp: [['dog', 'Underdog (getting points)'], ['fav', 'Favorite (giving points)']], tot: [['over', 'Over'], ['under', 'Under']], ml: [['dog', 'Underdog'], ['fav', 'Favorite']] };
+  function tierFor(lg, market, sub) {
     // each kind of read is judged on its own graded record only (market = null means every read in the league)
-    const base = record(TOPS.filter((b) => b.league === lg && (!market || b.market === market))), n = base.w + base.l, p = base.pct;
+    const base = record(TOPS.filter((b) => b.league === lg && (!market || b.market === market) && (!sub || subOf(b) === sub))), n = base.w + base.l, p = base.pct;
     let t = 'build';
     if (n >= 30 && p >= 0.58 && base.u > 0) t = 'elite'; else if (n >= 20 && p >= BE) t = 'plus'; else if (n >= 20 && p < 0.476) t = 'cold';
     return { t, rec: base, n, scope: `${LGS.find((x) => x[0] === lg)?.[1] ?? lg} ${market ? MK[market].toLowerCase() + ' ' : ''}reads` };
@@ -130,16 +133,18 @@ export async function render(el) {
     // plays: upcoming reads, any sport, whose kind of read has a winning graded record; elite first
     const plays = allRows.filter((r) => r.status === 'scheduled' && (r.data.sig ?? []).length).map((r) => ({ r, s: r.data.sig[0], x: tierFor(r.league, r.data.sig[0].market) })).filter((o) => o.x.t === 'elite' || o.x.t === 'plus').sort((a, b) => (b.x.t === 'elite') - (a.x.t === 'elite') || b.s.conf - a.s.conf);
     const avoid = allRows.filter((r) => r.status === 'scheduled' && (r.data.sig ?? []).length && tierFor(r.league, r.data.sig[0].market).t === 'cold').length;
-    const trRow = (lg, mk) => { const list = tops.filter((b) => b.league === lg && (!mk || b.market === mk)), x = record(list), n = x.w + x.l; if (!n) return ''; const [lo, hi] = wilson(x.w, n), t = tierFor(lg, mk).t;
-      return `<tr><td>${LGS.find((q) => q[0] === lg)[1]}${mk ? ' · ' + MK[mk].toLowerCase() : ' · all reads'}</td><td class="r num">${x.w}–${x.l}${x.p ? '–' + x.p : ''}</td><td class="r num">${pct(x.pct, 1)}</td><td class="r num dim">${pct(lo, 0)}–${pct(hi, 0)}</td><td class="r num">${x.u >= 0 ? '+' : ''}${x.u.toFixed(1)}u</td><td class="r" style="color:${TIER[t][1]}">${n >= 20 ? TIER[t][0].split(',')[0].split(' ')[0] : 'Early'}</td></tr>`; };
-    const trackRows = LGS.map(([lg]) => trRow(lg, null) + ['sp', 'tot', 'ml'].map((mk) => trRow(lg, mk)).join('')).join('');
+    const trRow = (lg, mk, sub, label) => { const list = tops.filter((b) => b.league === lg && (!mk || b.market === mk) && (!sub || subOf(b) === sub)), x = record(list), n = x.w + x.l; if (!n && sub) return ''; if (!n) return ''; const [lo, hi] = wilson(x.w, n), t = tierFor(lg, mk, sub).t, key = `${lg}|${mk}`;
+      const open = st.open.has(key), name = sub ? `<span style="padding-left:20px" class="dim">${label}</span>` : `${mk ? `<span data-tr="${key}" style="cursor:pointer" title="Show dog/fav or over/under">${open ? '▾' : '▸'} ` : ''}${LGS.find((q) => q[0] === lg)[1]}${mk ? ' · ' + MK[mk].toLowerCase() : ' · all reads'}${mk ? '</span>' : ''}`;
+      return `<tr${sub ? ' style="background:var(--surface2)"' : ''}><td>${name}</td><td class="r num">${x.w}–${x.l}${x.p ? '–' + x.p : ''}</td><td class="r num">${pct(x.pct, 1)}</td><td class="r num dim">${pct(lo, 0)}–${pct(hi, 0)}</td><td class="r num">${x.u >= 0 ? '+' : ''}${x.u.toFixed(1)}u</td><td class="r" style="color:${TIER[t][1]}">${n >= 20 ? TIER[t][0].split(',')[0].split(' ')[0] : 'Early'}</td></tr>`; };
+    const mkRows = (lg, mk) => trRow(lg, mk) + (st.open.has(`${lg}|${mk}`) ? SUBS[mk].map(([k, lab]) => trRow(lg, mk, k, lab)).join('') : '');
+    const trackRows = LGS.map(([lg]) => trRow(lg, null) + ['sp', 'tot', 'ml'].map((mk) => mkRows(lg, mk)).join('')).join('');
     const playsHtml = `<div class="sec" style="margin-top:6px"><h2>Plays: reads with a winning record</h2>
       ${plays.length ? `<div class="grid g3">${plays.map(({ r, s, x }) => `<div class="card hl" style="border-color:${TIER[x.t][1]}"><div class="dim" style="font-size:12px">${esc(r.data.away?.abbr)} @ ${esc(r.data.home?.abbr)} · ${esc(LGS.find((q) => q[0] === r.league)?.[1] ?? '')} · ${esc(fmtDay(r.start_time))} ${esc(fmtTime(r.start_time))}</div>
         <div class="row" style="justify-content:space-between;margin-top:4px"><b class="disp" style="font-size:20px">${esc(sideName(r.data, s.market, s.side))} ${lineTxt(s.market, s.market === 'ml' ? s.odds : s.line, s.side)}</b><span class="chip gold">${s.conf}</span></div>
         <div class="muted" style="font-size:12.5px">${MK[s.market]} · ${s.money}% money / ${s.tix}% tickets${s.rlm ? ' · moved' : ''}</div>
         <div style="font-size:12px;margin-top:6px;color:${TIER[x.t][1]}"><b>${TIER[x.t][0]}</b> · ${esc(x.scope)} ${x.rec.w}–${x.rec.l} (${pct(x.rec.pct, 0)})</div></div>`).join('')}</div>` : '<div class="card dim">No upcoming read belongs to a kind of read with a winning record right now.</div>'}
       <p class="stamp">${avoid ? `${avoid} upcoming read${avoid > 1 ? 's are' : ' is'} in a kind of read that has been losing (marked COLD on its card). ` : ''}Each kind of read is judged on its own record. Elite = 58%+ over 30+ graded reads and profitable. Profitable = above ${pct(BE, 1)} over 20+. Cold = below 47.6% over 20+. Everything else is still building. The range column is the 95% margin: a record over a small sample can look better than it is, so the low end of that range is the honest number.</p>
-      <div class="card" style="padding:4px 12px;margin-top:8px"><table class="t"><tr><th>Kind of read (graded gold reads)</th><th class="r">Record</th><th class="r">Win %</th><th class="r">95% range</th><th class="r">Units</th><th class="r">Status</th></tr>${trackRows}</table></div></div>`;
+      <div class="card" style="padding:4px 12px;margin-top:8px"><table class="t"><tr><th>Kind of read (graded gold reads; tap ▸ to split)</th><th class="r">Record</th><th class="r">Win %</th><th class="r">95% range</th><th class="r">Units</th><th class="r">Status</th></tr>${trackRows}</table></div></div>`;
 
     el.innerHTML = `
     <div class="ph"><div><div class="kicker">Tickets vs. money</div><h1>The Juice</h1><p>Where the tickets are. Where the money is. When they split by 15 points or more, or the line moves against a lopsided public, that side is the read.</p></div>
@@ -173,6 +178,7 @@ export async function render(el) {
     onSeg(el, 'show', (v) => { st.show = v; store.set('juice:show', v); draw(); });
     onSeg(el, 'sort', (v) => { st.sort = v; store.set('juice:sort', v); draw(); });
     onSeg(el, 'cat', (v) => { st.cat = v; draw(); });
+    el.querySelectorAll('[data-tr]').forEach((x) => { x.onclick = () => { const k = x.dataset.tr; st.open.has(k) ? st.open.delete(k) : st.open.add(k); store.set('juice:open', [...st.open]); draw(); }; });
     el.querySelector('[data-act=refresh]').onclick = () => { clearCache(); load(); };
     wireHow(el);
   }
