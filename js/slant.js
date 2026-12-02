@@ -1,7 +1,8 @@
 // Slant: NFL player props before kickoff, ranked by expected value at −110, with every pick graded after the game.
-import { api, games, esc, fmtTime, fmtDay, pct, sgn, seg, onSeg, store, howTo, wireHow, footNote, clearCache } from './core.js?v=202612022237';
-import { STATS, TYPE_GROUP, propData, project, probOver, boxVal, calibrate } from './propmodel.js?v=202612022237';
-import { trackBtn } from './mybets.js?v=202612022237';
+import { api, games, esc, fmtTime, fmtDay, pct, sgn, seg, onSeg, store, howTo, wireHow, footNote, clearCache } from './core.js?v=202612022258';
+import { STATS, TYPE_GROUP, propData, project, probOver, boxVal, calibrate } from './propmodel.js?v=202612022258';
+import { trackBtn } from './mybets.js?v=202612022258';
+import { renderNba } from './slantnba.js?v=202612022258';
 
 const PAY = 100 / 110;
 export const MIN_EV = 0.06; // a pick needs 6%+ expected value at −110 (about 55.5% to win)
@@ -67,7 +68,7 @@ export async function slantRows() {
   return out;
 }
 
-export async function render(el) {
+async function renderNfl(el) {
   const st = { ty: store.get('sl:ty', 'all'), pos: store.get('sl:pos', 'all'), view: store.get('sl:view', 'board'), gold: store.get('sl:gold', 'all') };
   el.innerHTML = '<div class="loading">Pricing every prop…</div>';
   let rows = [];
@@ -123,4 +124,12 @@ export async function render(el) {
     wireHow(el);
   }
   await load();
+}
+
+export async function render(el) {
+  const sp = store.get('sl:sport', 'nfl');
+  el.innerHTML = `<div class="row" style="margin-bottom:10px">${seg('sport', [['nfl', 'NFL'], ['nba', 'NBA']], sp)}</div><div id="sl-body"></div>`;
+  onSeg(el, 'sport', (v) => { store.set('sl:sport', v); render(el); });
+  const body = el.querySelector('#sl-body');
+  return sp === 'nba' ? renderNba(body) : renderNfl(body);
 }

@@ -1,8 +1,8 @@
 // Betting Tools: small calculators that need no data feed. First up: the parlay round robin calculator.
 // Math is exact: every parlay in the round robin is a bet, and every win/lose pattern of the legs (2^n of them)
 // is enumerated, so "what does it pay if exactly these legs hit" is a real number, not an estimate.
-import { esc, seg, onSeg, store, howTo, wireHow, footNote } from './core.js?v=202612022237';
-import { decOf, amOf } from './rr.js?v=202612022237';
+import { esc, seg, onSeg, store, howTo, wireHow, footNote } from './core.js?v=202612022258';
+import { decOf, amOf } from './rr.js?v=202612022258';
 
 const MAXN = 10;
 const money = (v) => (v < 0 ? '−' : '') + '$' + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
