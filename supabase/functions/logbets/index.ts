@@ -35,5 +35,17 @@ Deno.serve(async (req) => {
   const drop = (open ?? []).map((r: any) => r.id).filter((id: string) => !keep.has(id));
   if (body?.complete === true && drop.length) await sb.from('best_bets').delete().in('id', drop);
   if (rows.length) await sb.from('best_bets').upsert(rows, { onConflict: 'id' });
-  return new Response(JSON.stringify({ saved: rows.length, dropped: body?.complete === true ? drop.length : 0 }), { headers: { ...CORS, 'content-type': 'application/json' } });
+  // Pick of the Day: the first qualifying pick posted for an Eastern-time day is frozen (later calls can't swap it).
+  // It must be a best-tier straight bet that is in this saved list, on a game that hasn't started.
+  let potd = false;
+  const pk = body?.potd;
+  if (pk && /^\d{6,12}$/.test(String(pk.espn_id))) {
+    const r: any = rows.find((x) => x.espn_id === String(pk.espn_id) && x.market === pk.market && x.side === pk.side);
+    if (r && r.tier === 'best' && r.market !== 'teaser') {
+      const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date(now));
+      const { error } = await sb.from('potd').upsert({ day, espn_id: r.espn_id, league: r.league, start_time: r.start_time, market: r.market, side: r.side, line: r.line, score: r.score, sources: r.sources }, { onConflict: 'day', ignoreDuplicates: true });
+      potd = !error;
+    }
+  }
+  return new Response(JSON.stringify({ potd, saved: rows.length, dropped: body?.complete === true ? drop.length : 0 }), { headers: { ...CORS, 'content-type': 'application/json' } });
 });

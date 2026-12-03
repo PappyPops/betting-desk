@@ -1,7 +1,7 @@
-import { games, api, esc, logo, line, sgn, odds, pct, fmtTime, fmtDay, footNote, lastSync, ago, clearCache, howTo, wireHow, store, SB_URL, SB_KEY } from './core.js?v=202612031756';
-import { bestBets, gradeFinal } from './bets.js?v=202612031756';
-import { trackBtn } from './mybets.js?v=202612031756';
-import { NEWS } from './news.js?v=202612031756';
+import { games, api, esc, logo, line, sgn, odds, pct, fmtTime, fmtDay, footNote, lastSync, ago, clearCache, howTo, wireHow, store, SB_URL, SB_KEY } from './core.js?v=202612031803';
+import { bestBets, gradeFinal } from './bets.js?v=202612031803';
+import { trackBtn } from './mybets.js?v=202612031803';
+import { NEWS } from './news.js?v=202612031803';
 
 const LG = { nfl: 'NFL', cfb: 'College', nba: 'NBA' };
 
@@ -75,22 +75,59 @@ function betLabel(b, g) {
   return `${team(b.side)} ${line(Number(b.line))}${b.market === 'teaser' ? ' (6-pt teaser)' : ''}`;
 }
 async function fillBets(box) {
-  const [{ bets, sources }, logged] = await Promise.all([bestBets(), api('best_bets?select=*&order=start_time.desc&limit=2000', { ttl: 120_000 })]);
+  const [{ bets, sources }, logged, potdRows] = await Promise.all([bestBets(), api('best_bets?select=*&order=start_time.desc&limit=2000', { ttl: 120_000 }), api('potd?select=*&order=day.desc&limit=400', { ttl: 120_000 }).catch(() => [])]);
+  // today's Pick of the Day candidate: the strongest best-tier straight bet starting in the next 30 hours
+  const cand = bets.filter((b) => b.tier === 'best' && b.market !== 'teaser' && new Date(b.g.start_time).getTime() - Date.now() < 30 * 3600e3 && new Date(b.g.start_time).getTime() > Date.now()).sort((a, b) => b.score - a.score)[0] ?? null;
   // log the list so it can be graded (lines are re-read on the server; started games are frozen)
   fetch(`${SB_URL}/functions/v1/logbets`, { method: 'POST', headers: { 'content-type': 'application/json', apikey: SB_KEY },
-    body: JSON.stringify({ complete: true, bets: bets.map((b) => ({ espn_id: b.gid, market: b.market, side: b.side, score: b.score.toFixed(4), tier: b.tier, sources: b.srcs.map((x) => x.short).join(', ') })) }) }).catch(() => {});
+    body: JSON.stringify({ complete: true, potd: cand ? { espn_id: cand.gid, market: cand.market, side: cand.side } : undefined, bets: bets.map((b) => ({ espn_id: b.gid, market: b.market, side: b.side, score: b.score.toFixed(4), tier: b.tier, sources: b.srcs.map((x) => x.short).join(', ') })) }) }).catch(() => {});
   // grade what's been logged
   const past = logged.filter((b) => new Date(b.start_time).getTime() < Date.now());
   const fin = new Map();
-  const ids = [...new Set(past.map((b) => b.espn_id))];
-  for (let i = 0; i < ids.length; i += 150) for (const g of await api(`games?select=id,state,home_score,away_score&id=in.(${ids.slice(i, i + 150).join(',')})`, { ttl: 300_000 })) fin.set(String(g.id), g);
+  const ids = [...new Set([...past.map((b) => b.espn_id), ...potdRows.map((p) => p.espn_id)])];
+  for (let i = 0; i < ids.length; i += 150) for (const g of await api(`games?select=id,state,home_score,away_score,close_spread_home,close_total,close_ml_home,close_ml_away&id=in.(${ids.slice(i, i + 150).join(',')})`, { ttl: 300_000 })) fin.set(String(g.id), g);
   const recs = { best: { w: 0, l: 0, p: 0 }, lean: { w: 0, l: 0, p: 0 }, tease: { w: 0, l: 0, p: 0 } };
   for (const b of past) { const r = gradeFinal(b, fin.get(b.espn_id)); if (!r) continue; const k = b.market === 'teaser' ? 'tease' : b.tier; recs[k][r === 'W' ? 'w' : r === 'L' ? 'l' : 'p']++; }
   const rt = (x) => x.w + x.l ? `${x.w}–${x.l}${x.p ? '–' + x.p : ''}` : '—';
   const rp = (x) => x.w + x.l ? x.w / (x.w + x.l) : null;
+  const LGN = { nfl: 'NFL', cfb: 'College', nba: 'NBA' };
+  // closing line value: how much better (in points) the number we logged was than the closing number; moneylines compare implied probability
+  const imp = (o) => o < 0 ? -o / (-o + 100) : 100 / (o + 100);
+  const clvOf = (b, g) => {
+    if (!g || b.market === 'teaser') return null; const L = Number(b.line);
+    if (b.market === 'tot') { const c = g.close_total; if (!(c > 0)) return null; return { pts: b.side === 'over' ? Number(c) - L : L - Number(c), ml: false }; }
+    if (b.market === 'sp') { const c = g.close_spread_home; if (c === null || c === undefined) return null; return { pts: b.side === 'home' ? L - Number(c) : L + Number(c), ml: false }; }
+    const c = b.side === 'home' ? g.close_ml_home : g.close_ml_away; if (c === null || c === undefined || Math.abs(c) < 100) return null; return { pts: imp(Number(c)) - imp(L), ml: true };
+  };
+  const clv = { n: 0, beat: 0, pts: 0, nPts: 0 };
+  for (const b of past) { const c = clvOf(b, fin.get(b.espn_id)); if (!c || c.pts === 0 && false) continue; clv.n++; if (c.pts > 0) clv.beat++; if (!c.ml) { clv.pts += c.pts; clv.nPts++; } }
+  // Pick of the Day record, in units (spreads and totals at -110, moneylines at their price)
+  const etDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
+  const unitsOf = (b, r) => r === 'P' ? 0 : r === 'L' ? -1 : b.market === 'ml' ? (Number(b.line) > 0 ? Number(b.line) / 100 : 100 / -Number(b.line)) : 100 / 110;
+  const pr = { w: 0, l: 0, p: 0, u: 0, clvN: 0, clvBeat: 0 };
+  for (const p of potdRows) {
+    const g = fin.get(p.espn_id); const r = gradeFinal(p, g); if (r) { pr[r === 'W' ? 'w' : r === 'L' ? 'l' : 'p']++; pr.u += unitsOf(p, r); }
+    const c = clvOf(p, g); if (c) { pr.clvN++; if (c.pts > 0) pr.clvBeat++; }
+  }
+  const todayRow = potdRows.find((p) => p.day === etDay) ?? null;
+  const potdBet = todayRow ?? (cand ? { espn_id: cand.gid, market: cand.market, side: cand.side, line: cand.line, sources: cand.srcs.map((x) => x.short).join(', '), pending: true } : null);
+  let potdG = null;
+  if (potdBet) potdG = (todayRow ? (await api(`games?select=id,league,state,start_time,home,away,home_score,away_score,data&id=eq.${todayRow.espn_id}`, { ttl: 300_000 }))[0] : cand?.g) ?? null;
+  const potdRes = todayRow ? gradeFinal(todayRow, potdG) : null;
+  const potdHtml = `<div class="card hl" style="margin-bottom:14px;border-width:2px">
+      <div class="row" style="justify-content:space-between;font-size:12.5px"><span class="chip gold">Pick of the Day</span><span class="dim">${esc(fmtDay(new Date().toISOString()))}</span></div>
+      ${potdBet && potdG ? `<div class="dim" style="font-size:13px;margin-top:8px">${LGN[potdG.league] ?? potdG.league} · ${esc(potdG.data?.away?.short ?? potdG.away)} @ ${esc(potdG.data?.home?.short ?? potdG.home)} · ${esc(fmtDay(potdG.start_time))} ${esc(fmtTime(potdG.start_time))}</div>
+        <div class="disp" style="font-size:30px;margin:2px 0 4px">${esc(betLabel(potdBet, potdG))} ${potdRes ? `<span class="chip ${potdRes === 'W' ? 'mint' : potdRes === 'L' ? 'clay' : ''}">${potdRes === 'W' ? 'Won' : potdRes === 'L' ? 'Lost' : 'Push'}</span>` : ''}</div>
+        <div class="dim" style="font-size:12.5px">${esc(potdBet.sources ?? '')}</div>
+        <div class="stamp" style="margin:6px 0 0">${todayRow ? `Frozen ${esc(fmtTime(todayRow.frozen_at))} at this number. One pick a day, the strongest best bet starting in the next 30 hours.` : 'Freezes the moment this page logs it. One pick a day.'}</div>`
+      : `<div class="disp" style="font-size:22px;margin:8px 0 4px">No pick today</div><div class="dim" style="font-size:13px">Nothing clears the best-bet bar for a game in the next 30 hours. Passing is part of the record.</div>`}
+      <div class="grid g4" style="margin-top:12px">
+        <div class="stat"><div class="k">Record</div><div class="v num">${rt(pr)}</div><div class="s">${pct(rp(pr), 1)} · since Dec 3, 2026</div></div>
+        <div class="stat"><div class="k">Units</div><div class="v num ${pr.u > 0 ? 'mint' : pr.u < 0 ? 'clay' : ''}">${pr.u >= 0 ? '+' : ''}${pr.u.toFixed(2)}</div><div class="s">1 unit per pick, −110 spreads/totals</div></div>
+        <div class="stat"><div class="k">Beat the close</div><div class="v num">${pr.clvN ? pct(pr.clvBeat / pr.clvN, 0) : '—'}</div><div class="s">${pr.clvN} graded with a closing line</div></div>
+        <div class="stat"><div class="k">Picks so far</div><div class="v num">${potdRows.length}</div><div class="s">${potdRows.length < 30 ? 'under 30 proves nothing yet' : 'sample is building'}</div></div></div></div>`;
   const legs = bets.filter((b) => b.market === 'teaser');
   const straight = bets.filter((b) => b.market !== 'teaser').slice(0, 12);
-  const LGN = { nfl: 'NFL', cfb: 'College', nba: 'NBA' };
   const card = (b) => { const g = b.g, est = b.be + b.score;
     return `<div class="card ${b.tier === 'best' ? 'hl' : ''}">
       <div class="row" style="justify-content:space-between;font-size:12.5px"><span><span class="chip">${LGN[g.league] ?? g.league}</span> ${esc(fmtDay(g.start_time))} · ${esc(fmtTime(g.start_time))}</span>${b.tier === 'best' ? '<span class="chip gold">Best bet</span>' : '<span class="chip">Lean</span>'}</div>
@@ -100,12 +137,13 @@ async function fillBets(box) {
       <div style="margin-top:8px;font-size:12.5px">${b.srcs.map((x) => `<div>✓ <b>${esc(x.name)}</b>${x.count > 1 ? ` (${x.count} agree)` : ''} <span class="dim">· ${esc(x.note)}</span></div>`).join('')}
       ${b.against.map((x) => `<div class="clay">✗ ${esc(x.name)} takes the other side</div>`).join('')}</div>
       <div class="row" style="justify-content:space-between;margin-top:8px;font-size:12px"><span class="dim">${(() => { const p = b.market === 'teaser' ? est * est : est, k = (p * (100 / 110) - (1 - p)) / (100 / 110); return k > 0 ? `Stake: ${Math.min(3, k / 4 * 100).toFixed(1)}% of bankroll${b.market === 'teaser' ? ' per 2-leg slip' : ''} (quarter Kelly)` : ''; })()}</span>${trackBtn({ gid: b.gid, market: b.market, side: b.side, line: b.line, label: betLabel(b, g), game: `${g.data?.away?.short ?? g.away} @ ${g.data?.home?.short ?? g.home}`, start: g.start_time, tool: 'Best bets' })}</div></div>`; };
-  box.innerHTML = `<h2>Best bets</h2>
+  box.innerHTML = `${potdHtml}<h2>Best bets</h2>
     <p class="sub">Every tool’s reads on the same games, weighted by how that tool has done on games it hadn’t seen yet. Sides, totals and moneylines across NFL, college and NBA, strongest first. Tools under break-even get no weight.</p>
-    <div class="grid g4" style="margin-bottom:12px">
+    <div class="grid g3" style="margin-bottom:12px">
       <div class="card stat"><div class="k">Best bets record</div><div class="v num">${rt(recs.best)}</div><div class="s">${pct(rp(recs.best), 1)} · break-even 52.4%</div></div>
       <div class="card stat"><div class="k">Leans record</div><div class="v num">${rt(recs.lean)}</div><div class="s">${pct(rp(recs.lean), 1)}</div></div>
       <div class="card stat"><div class="k">Teaser legs</div><div class="v num">${rt(recs.tease)}</div><div class="s">${pct(rp(recs.tease), 1)} · leg break-even 72.4%</div></div>
+      <div class="card stat"><div class="k">Beat the closing line</div><div class="v num">${clv.n ? pct(clv.beat / clv.n, 0) : '—'}</div><div class="s">${clv.nPts ? `avg ${clv.pts / clv.nPts >= 0 ? '+' : ''}${(clv.pts / clv.nPts).toFixed(2)} pts on spreads/totals · ` : ''}${clv.n} bets</div></div>
       <div class="card stat"><div class="k">On the board</div><div class="v num">${straight.filter((b) => b.tier === 'best').length} + ${straight.filter((b) => b.tier === 'lean').length}</div><div class="s">best bets + leans, next 8 days</div></div></div>
     <p class="stamp" style="margin-top:0">Logged at the line shown when the page is opened before kickoff and frozen at kickoff. Record started Nov 16, 2026.</p>
     ${straight.length ? `<div class="grid g3">${straight.map(card).join('')}</div>` : '<div class="empty">Nothing clears the bar right now. That happens; no bet is a fine bet.</div>'}
