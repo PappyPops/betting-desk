@@ -1,7 +1,7 @@
-import { games, api, esc, logo, line, sgn, odds, pct, fmtTime, fmtDay, footNote, lastSync, ago, clearCache, howTo, wireHow, store, SB_URL, SB_KEY } from './core.js?v=202612031803';
-import { bestBets, gradeFinal } from './bets.js?v=202612031803';
-import { trackBtn } from './mybets.js?v=202612031803';
-import { NEWS } from './news.js?v=202612031803';
+import { games, api, esc, logo, line, sgn, odds, pct, fmtTime, fmtDay, footNote, lastSync, ago, clearCache, howTo, wireHow, store, SB_URL, SB_KEY } from './core.js?v=202612031804';
+import { bestBets, gradeFinal } from './bets.js?v=202612031804';
+import { trackBtn } from './mybets.js?v=202612031804';
+import { NEWS } from './news.js?v=202612031804';
 
 const LG = { nfl: 'NFL', cfb: 'College', nba: 'NBA' };
 
@@ -99,8 +99,8 @@ async function fillBets(box) {
     if (b.market === 'sp') { const c = g.close_spread_home; if (c === null || c === undefined) return null; return { pts: b.side === 'home' ? L - Number(c) : L + Number(c), ml: false }; }
     const c = b.side === 'home' ? g.close_ml_home : g.close_ml_away; if (c === null || c === undefined || Math.abs(c) < 100) return null; return { pts: imp(Number(c)) - imp(L), ml: true };
   };
-  const clv = { n: 0, beat: 0, pts: 0, nPts: 0 };
-  for (const b of past) { const c = clvOf(b, fin.get(b.espn_id)); if (!c || c.pts === 0 && false) continue; clv.n++; if (c.pts > 0) clv.beat++; if (!c.ml) { clv.pts += c.pts; clv.nPts++; } }
+  const clv = { n: 0, beat: 0, same: 0, pts: 0, nPts: 0 };
+  for (const b of past) { const c = clvOf(b, fin.get(b.espn_id)); if (!c || c.pts === 0 && false) continue; clv.n++; if (c.pts > 0) clv.beat++; else if (c.pts === 0) clv.same++; if (!c.ml) { clv.pts += c.pts; clv.nPts++; } }
   // Pick of the Day record, in units (spreads and totals at -110, moneylines at their price)
   const etDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
   const unitsOf = (b, r) => r === 'P' ? 0 : r === 'L' ? -1 : b.market === 'ml' ? (Number(b.line) > 0 ? Number(b.line) / 100 : 100 / -Number(b.line)) : 100 / 110;
@@ -143,7 +143,7 @@ async function fillBets(box) {
       <div class="card stat"><div class="k">Best bets record</div><div class="v num">${rt(recs.best)}</div><div class="s">${pct(rp(recs.best), 1)} · break-even 52.4%</div></div>
       <div class="card stat"><div class="k">Leans record</div><div class="v num">${rt(recs.lean)}</div><div class="s">${pct(rp(recs.lean), 1)}</div></div>
       <div class="card stat"><div class="k">Teaser legs</div><div class="v num">${rt(recs.tease)}</div><div class="s">${pct(rp(recs.tease), 1)} · leg break-even 72.4%</div></div>
-      <div class="card stat"><div class="k">Beat the closing line</div><div class="v num">${clv.n ? pct(clv.beat / clv.n, 0) : '—'}</div><div class="s">${clv.nPts ? `avg ${clv.pts / clv.nPts >= 0 ? '+' : ''}${(clv.pts / clv.nPts).toFixed(2)} pts on spreads/totals · ` : ''}${clv.n} bets</div></div>
+      <div class="card stat"><div class="k">Beat the closing line</div><div class="v num">${clv.n ? pct(clv.beat / clv.n, 0) : '—'}</div><div class="s">${clv.n ? `beat ${clv.beat} · same ${clv.same} · worse ${clv.n - clv.beat - clv.same}<br>` : ''}${clv.nPts ? `avg ${clv.pts / clv.nPts >= 0 ? '+' : ''}${(clv.pts / clv.nPts).toFixed(2)} pts on spreads/totals` : ''}</div></div>
       <div class="card stat"><div class="k">On the board</div><div class="v num">${straight.filter((b) => b.tier === 'best').length} + ${straight.filter((b) => b.tier === 'lean').length}</div><div class="s">best bets + leans, next 8 days</div></div></div>
     <p class="stamp" style="margin-top:0">Logged at the line shown when the page is opened before kickoff and frozen at kickoff. Record started Nov 16, 2026.</p>
     ${straight.length ? `<div class="grid g3">${straight.map(card).join('')}</div>` : '<div class="empty">Nothing clears the bar right now. That happens; no bet is a fine bet.</div>'}

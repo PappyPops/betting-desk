@@ -1,6 +1,6 @@
 // Slant, NBA side: DraftKings player props priced against each player's recent form (ESPN game log), ranked by expected value at −110.
 // The server (nbaprops) does the pricing and the checks; every pick is frozen the first time it qualifies and graded after the game (nbagrade).
-import { api, apiAll, esc, fmtTime, pct, seg, onSeg, store, footNote, clearCache, SB_URL, SB_KEY } from './core.js?v=202612031803';
+import { api, apiAll, esc, fmtTime, pct, seg, onSeg, store, footNote, clearCache, SB_URL, SB_KEY } from './core.js?v=202612031804';
 
 const PAY = 100 / 110;
 const MIN_EV = 0.06, GOLD = 0.15;
