@@ -1,0 +1,15 @@
+name: Log best bets
+on:
+  schedule:
+    - cron: '7 */2 * * *'
+  workflow_dispatch:
+jobs:
+  log:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 1 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node ci/log-bets.mjs
