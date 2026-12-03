@@ -1,10 +1,10 @@
 // Best bets: every tool's current reads on the same games, weighted by how each tool has actually done on games
 // it hadn't seen yet. A source with no record, or a record under break-even, gets no weight.
-import { api, apiAll, games } from './core.js?v=202612031804';
-import { matrixData } from './matrix.js?v=202612031804';
-import { RESEARCH, BREAK_EVEN } from './research.js?v=202612031804';
-import { CUTS, grade as cutGrade } from './linelife.js?v=202612031804';
-import { flagNow, loadFlags, gradeFlags, historyNote } from './moves.js?v=202612031804';
+import { api, apiAll, games } from './core.js?v=202612031808';
+import { matrixData } from './matrix.js?v=202612031808';
+import { RESEARCH, BREAK_EVEN } from './research.js?v=202612031808';
+import { CUTS, grade as cutGrade } from './linelife.js?v=202612031808';
+import { flagNow, loadFlags, gradeFlags, historyNote } from './moves.js?v=202612031808';
 
 const BE = 110 / 210;
 const K = 150; // shrink each record toward break-even as if it had 150 more games at exactly break-even
@@ -75,25 +75,27 @@ export async function bestBets() {
   }
   // 4. The Juice: money against tickets, judged on every read it has locked so far
   {
-    let w = 0, l = 0;
+    const rec = new Map(); // judged per sport and market: a winning kind shouldn't lend its record to a losing one
+    const bump = (k, r) => { const x = rec.get(k) ?? { w: 0, l: 0 }; if (r === 'W') x.w++; else if (r === 'L') x.l++; rec.set(k, x); };
     const ids = [...new Set(juiceDone.map((b) => b.espn_id).filter(Boolean))];
     const fin = new Map();
     for (let i = 0; i < ids.length; i += 150) for (const g of await api(`games?select=id,state,home_score,away_score&id=in.(${ids.slice(i, i + 150).join(',')})`, { ttl: 600_000 })) fin.set(String(g.id), g);
     const side = (b) => b.market === 'tot' ? (b.side === 'a' ? 'over' : 'under') : b.side === 'a' ? 'away' : 'home';
-    for (const b of juiceDone) { if (b.market === 'ml') continue; const r = gradeFinal({ market: b.market, side: side(b), line: b.line }, fin.get(String(b.espn_id))); if (r === 'W') w++; else if (r === 'L') l++; }
-    const src = { id: 'juice', name: 'The Juice: money against tickets', short: 'The Juice', w, l, edge: edgeOf(w, l), note: `locked reads ${w}–${l}` };
-    sources.push(src);
-    for (const b of juiceOpen) if (b.market !== 'ml') add(src, b.espn_id, b.market, side(b));
+    for (const b of juiceDone) { if (b.market === 'ml') continue; const r = gradeFinal({ market: b.market, side: side(b), line: b.line }, fin.get(String(b.espn_id))); bump(`${b.league}|${b.market}`, r); }
+    const GN = { nfl: 'NFL', cfb: 'college', nba: 'NBA' }, MN = { sp: 'sides', tot: 'totals' };
+    const srcs = new Map();
+    for (const [k, { w, l }] of rec) { const [lg, mk] = k.split('|'); const src = { id: `juice-${k}`, name: `The Juice: ${GN[lg] ?? lg} ${MN[mk] ?? mk}`, short: 'The Juice', w, l, edge: edgeOf(w, l), note: `${GN[lg] ?? lg} ${MN[mk] ?? mk} locked reads ${w}–${l}` }; srcs.set(k, src); sources.push(src); }
+    for (const b of juiceOpen) if (b.market !== 'ml') { const src = srcs.get(`${b.league}|${b.market}`); if (src) add(src, b.espn_id, b.market, side(b)); }
   }
   // 5. Cap'n Cash: three or more handicappers on the same side, judged on settled stacks
   {
     const full = picks.filter((k) => k.espn_id && k.source !== 'espn' && !/\((1H|2H|1Q|2Q|3Q|4Q|1P|2P|3P)\)/i.test(k.play || ''));
-    const stacks = (list) => { const m = new Map(); for (const k of list) { const mk = MKT(k.type); if (!mk || !k.side) continue; const key = `${k.espn_id}|${mk}|${k.side}`; if (!m.has(key)) m.set(key, { gid: k.espn_id, mk, side: k.side, picks: [] }); const s = m.get(key); if (!s.picks.some((x) => x.expert_id === k.expert_id)) s.picks.push(k); } return [...m.values()].filter((s) => s.picks.length >= 3); };
-    let w = 0, l = 0;
-    for (const s of stacks(full.filter((k) => k.status === 'settled'))) { const mv = median(s.picks.map((x) => Number(x.value))); const p = s.picks.find((x) => Number(x.value) === mv) ?? s.picks[0]; if (p.result === 'win') w++; else if (p.result === 'loss') l++; }
-    const src = { id: 'capn', name: 'Cap’n Cash: 3+ handicappers agree', short: 'Cap’n Cash', w, l, edge: edgeOf(w, l), note: `settled stacks ${w}–${l}` };
-    sources.push(src);
-    for (const s of stacks(full.filter((k) => k.status !== 'settled'))) if (s.mk !== 'ml') add({ ...src, count: s.picks.length }, s.gid, s.mk, s.side);
+    const stacks = (list) => { const m = new Map(); for (const k of list) { const mk = MKT(k.type); if (!mk || !k.side) continue; const key = `${k.espn_id}|${mk}|${k.side}`; if (!m.has(key)) m.set(key, { gid: k.espn_id, mk, side: k.side, league: k.league, picks: [] }); const s = m.get(key); if (!s.picks.some((x) => x.expert_id === k.expert_id)) s.picks.push(k); } return [...m.values()].filter((s) => s.picks.length >= 3); };
+    const rec = new Map();
+    for (const s of stacks(full.filter((k) => k.status === 'settled'))) { const mv = median(s.picks.map((x) => Number(x.value))); const p = s.picks.find((x) => Number(x.value) === mv) ?? s.picks[0]; const x = rec.get(s.league) ?? { w: 0, l: 0 }; if (p.result === 'win') x.w++; else if (p.result === 'loss') x.l++; rec.set(s.league, x); }
+    const GN = { nfl: 'NFL', cfb: 'college', nba: 'NBA', cbb: 'college hoops' }, srcs = new Map();
+    for (const [lg, { w, l }] of rec) { const src = { id: `capn-${lg}`, name: `Cap’n Cash ${GN[lg] ?? lg}: 3+ handicappers agree`, short: 'Cap’n Cash', w, l, edge: edgeOf(w, l), note: `${GN[lg] ?? lg} settled stacks ${w}–${l}` }; srcs.set(lg, src); sources.push(src); }
+    for (const s of stacks(full.filter((k) => k.status !== 'settled'))) if (s.mk !== 'ml') { const src = srcs.get(s.league); if (src) add({ ...src, count: s.picks.length }, s.gid, s.mk, s.side); }
   }
 
   // 6. Line Life move flags, judged on every frozen flag since line history started
