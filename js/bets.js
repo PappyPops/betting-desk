@@ -1,10 +1,10 @@
 // Best bets: every tool's current reads on the same games, weighted by how each tool has actually done on games
 // it hadn't seen yet. A source with no record, or a record under break-even, gets no weight.
-import { api, apiAll, games } from './core.js?v=202612031808';
-import { matrixData } from './matrix.js?v=202612031808';
-import { RESEARCH, BREAK_EVEN } from './research.js?v=202612031808';
-import { CUTS, grade as cutGrade } from './linelife.js?v=202612031808';
-import { flagNow, loadFlags, gradeFlags, historyNote } from './moves.js?v=202612031808';
+import { api, apiAll, games } from './core.js?v=202612031810';
+import { matrixData } from './matrix.js?v=202612031810';
+import { RESEARCH, BREAK_EVEN } from './research.js?v=202612031810';
+import { CUTS, grade as cutGrade } from './linelife.js?v=202612031810';
+import { flagNow, loadFlags, gradeFlags, historyNote } from './moves.js?v=202612031810';
 
 const BE = 110 / 210;
 const K = 150; // shrink each record toward break-even as if it had 150 more games at exactly break-even
@@ -96,6 +96,20 @@ export async function bestBets() {
     const GN = { nfl: 'NFL', cfb: 'college', nba: 'NBA', cbb: 'college hoops' }, srcs = new Map();
     for (const [lg, { w, l }] of rec) { const src = { id: `capn-${lg}`, name: `Cap’n Cash ${GN[lg] ?? lg}: 3+ handicappers agree`, short: 'Cap’n Cash', w, l, edge: edgeOf(w, l), note: `${GN[lg] ?? lg} settled stacks ${w}–${l}` }; srcs.set(lg, src); sources.push(src); }
     for (const s of stacks(full.filter((k) => k.status !== 'settled'))) if (s.mk !== 'ml') { const src = srcs.get(s.league); if (src) add({ ...src, count: s.picks.length }, s.gid, s.mk, s.side); }
+    // Sharp stacks: the same idea, but only when the handicappers on the side have each been winning in THIS sport.
+    // Each handicapper's skill is their record in the league (pulled toward break-even). When grading an old stack, that pick is left out of its own handicapper's record so a result can't vouch for itself.
+    const cap = new Map();
+    for (const k of full) { if (k.status !== 'settled' || !['win', 'loss'].includes(k.result)) continue; const key = `${k.expert_id}|${k.league}`; const x = cap.get(key) ?? { w: 0, l: 0 }; if (k.result === 'win') x.w++; else x.l++; cap.set(key, x); }
+    const skill = (p, own) => { const x = cap.get(`${p.expert_id}|${p.league}`) ?? { w: 0, l: 0 }; const w = x.w - (own && p.result === 'win' ? 1 : 0), l = x.l - (own && p.result === 'loss' ? 1 : 0); return (w + 0.524 * 25) / (w + l + 25); };
+    const SHARP = 0.535, sharpRec = new Map();
+    for (const s of stacks(full.filter((k) => k.status === 'settled'))) {
+      if (s.picks.reduce((a, p) => a + skill(p, true), 0) / s.picks.length < SHARP) continue;
+      const mv = median(s.picks.map((x) => Number(x.value))); const p = s.picks.find((x) => Number(x.value) === mv) ?? s.picks[0];
+      const x = sharpRec.get(s.league) ?? { w: 0, l: 0 }; if (p.result === 'win') x.w++; else if (p.result === 'loss') x.l++; sharpRec.set(s.league, x);
+    }
+    const sharpSrc = new Map();
+    for (const [lg, { w, l }] of sharpRec) { const src = { id: `capn-sharp-${lg}`, name: `Cap’n Cash ${GN[lg] ?? lg}: handicappers who are winning in this sport agree`, short: 'Cap’n Cash (sharp)', w, l, edge: edgeOf(w, l), note: `${GN[lg] ?? lg} sharp stacks ${w}–${l}` }; sharpSrc.set(lg, src); sources.push(src); }
+    for (const s of stacks(full.filter((k) => k.status !== 'settled'))) if (s.mk !== 'ml') { const src = sharpSrc.get(s.league); if (src && s.picks.reduce((a, p) => a + skill(p, false), 0) / s.picks.length >= SHARP) add({ ...src, count: s.picks.length }, s.gid, s.mk, s.side); }
   }
 
   // 6. Line Life move flags, judged on every frozen flag since line history started

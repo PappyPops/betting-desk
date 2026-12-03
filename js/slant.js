@@ -1,13 +1,14 @@
 // Slant: NFL player props before kickoff, ranked by expected value at −110, with every pick graded after the game.
-import { api, games, esc, fmtTime, fmtDay, pct, sgn, seg, onSeg, store, howTo, wireHow, footNote, clearCache } from './core.js?v=202612031808';
-import { STATS, TYPE_GROUP, propData, project, probOver, boxVal, calibrate } from './propmodel.js?v=202612031808';
-import { trackBtn } from './mybets.js?v=202612031808';
-import { renderNba } from './slantnba.js?v=202612031808';
+import { api, games, esc, fmtTime, fmtDay, pct, sgn, seg, onSeg, store, howTo, wireHow, footNote, clearCache } from './core.js?v=202612031810';
+import { STATS, TYPE_GROUP, propData, project, probOver, boxVal, calibrate } from './propmodel.js?v=202612031810';
+import { trackBtn } from './mybets.js?v=202612031810';
+import { renderNba } from './slantnba.js?v=202612031810';
 
 const PAY = 100 / 110;
 export const MIN_EV = 0.06; // a pick needs 6%+ expected value at −110 (about 55.5% to win)
 const GOLD = 0.15; // a prop at +15% expected value or better is a gold card; the EV-band table on the page shows whether those really hit more often
 // TD counts and tiny lines (1.5 catches and the like) usually carry heavy juice that the free feed doesn't show, so they're priced but never picked
+export const isPickable = (r) => PICKABLE(r);
 const PICKABLE = (r) => r.p.stat !== 'pass_td' && !(r.line < 2.5 && !STATS[r.p.stat].yards) && !r.status; // and never a player on the injury report
 
 export async function slantRows() {
@@ -71,9 +72,9 @@ export async function slantRows() {
 async function renderNfl(el) {
   const st = { ty: store.get('sl:ty', 'all'), pos: store.get('sl:pos', 'all'), view: store.get('sl:view', 'board'), gold: store.get('sl:gold', 'all') };
   el.innerHTML = '<div class="loading">Pricing every prop…</div>';
-  let rows = [];
+  let rows = [], frozen = [];
   async function load() {
-    try { rows = await slantRows(); } catch (e) { el.innerHTML = `<div class="err">Couldn’t load props (${esc(e.message)}). Try Refresh.</div>`; return; }
+    try { [rows, frozen] = await Promise.all([slantRows(), api('nfl_picks?select=*&order=frozen_at.desc&limit=3000', { ttl: 120_000 }).catch(() => [])]); } catch (e) { el.innerHTML = `<div class="err">Couldn’t load props (${esc(e.message)}). Try Refresh.</div>`; return; }
     draw();
   }
   function draw() {
@@ -86,6 +87,16 @@ async function renderNfl(el) {
     const all = tally(graded), goldT = tally(graded.filter((r) => r.ev >= GOLD)), nGold = rows.filter((r) => r.upcoming && r.ev >= GOLD && PICKABLE(r)).length;
     const breakdown = (key, labels) => labels.map(([k, lab]) => { const t = tally(graded.filter((r) => key(r) === k)); return `<tr><td>${lab}</td><td class="r num">${t.w + t.l ? rt(t) : '—'}</td><td class="r num">${pct(rp(t), 0)}</td></tr>`; }).join('');
     const posRank = (r) => r.pr.def.n ? `${r.opp} allows ${r.pr.def.per.toFixed(r.p.stat.includes('yds') ? 0 : 1)} ${STATS[r.p.stat].label.toLowerCase()} a game to ${r.pos}s (league ${r.pr.def.avg.toFixed(r.p.stat.includes('yds') ? 0 : 1)}).` : '';
+    // picks frozen by the server job the first time they cleared the bar, graded at the line they had then
+    const rowBy = new Map(rows.map((r) => [`${r.p.game_id}|${r.p.athlete_id}|${r.p.stat}`, r]));
+    const fz = frozen.map((f) => { const r = rowBy.get(`${f.game_id}|${f.athlete_id}|${f.stat}`); const ln = Number(f.line); let res = null; if (r && r.g.state === 'post' && r.actual !== null && r.actual !== undefined) res = r.actual === ln ? 'P' : (r.actual > ln) === (f.side === 'over') ? 'W' : 'L'; return { f, r, res }; });
+    const fg = fz.filter((x) => x.res), ft = tally(fg.map((x) => ({ result: x.res }))), fu = fg.reduce((a, x) => a + (x.res === 'W' ? PAY : x.res === 'L' ? -1 : 0), 0);
+    const fo = tally(fg.filter((x) => x.f.side === 'over').map((x) => ({ result: x.res }))), fun = tally(fg.filter((x) => x.f.side === 'under').map((x) => ({ result: x.res })));
+    const frozenHtml = `<div class="sec"><h2>Frozen picks record</h2><p class="sub">Every prop is saved by a server job the first time it clears the ${(MIN_EV * 100).toFixed(0)}% bar and is graded at that saved line, so it can’t be rewritten after the game. The record below it re-prices every prop at the closing line, which is easier to hit than a number you could actually have taken.</p>
+      <div class="grid g4"><div class="card stat"><div class="k">Frozen record</div><div class="v num">${fg.length ? rt(ft) : '—'}</div><div class="s">${pct(rp(ft), 1)} · break-even 52.4%</div></div>
+      <div class="card stat"><div class="k">Units</div><div class="v num ${fu > 0 ? 'mint' : fu < 0 ? 'clay' : ''}">${fu >= 0 ? '+' : ''}${fu.toFixed(2)}</div><div class="s">1 unit each at −110</div></div>
+      <div class="card stat"><div class="k">Overs / unders</div><div class="v num">${rt(fo)}</div><div class="s">unders ${rt(fun)}</div></div>
+      <div class="card stat"><div class="k">Frozen so far</div><div class="v num">${frozen.length}</div><div class="s">${fg.length < 30 ? `${fg.length} graded; under 30 proves nothing` : `${fg.length} graded`}</div></div></div></div>`;
     const card = (r, i) => `<div class="card" style="${r.ev >= GOLD ? 'border-color:var(--gold)' : ''}">
       <div class="row" style="justify-content:space-between;font-size:12.5px"><span class="dim">${r.ev >= GOLD ? '<span class="chip gold" style="font-size:10px">GOLD CARD</span> ' : ''}${String(i + 1).padStart(2, '0')} · ${esc(r.pos)} · ${esc(r.team)} vs ${esc(r.opp)}</span><span class="dim">${esc(fmtDay(r.g.start_time))} ${esc(fmtTime(r.g.start_time))}</span></div>
       <div class="row" style="gap:10px;margin-top:6px">${r.a.headshot ? `<img src="${esc(r.a.headshot)}" alt="" width="44" height="44" style="border-radius:50%;object-fit:cover;background:var(--line2)">` : ''}<div><div class="disp" style="font-size:20px">${esc(r.a.name)}</div><div style="font-size:13px">${esc(STATS[r.p.stat].label)} · <b>${r.side === 'over' ? 'Over' : 'Under'} ${r.line}</b>${r.open !== r.line ? ` <span class="dim">(opened ${r.open})</span>` : ''}</div></div>
@@ -111,6 +122,7 @@ async function renderNfl(el) {
       <div class="card stat"><div class="k">Gold cards (EV ${(GOLD * 100).toFixed(0)}%+)</div><div class="v num">${goldT.w + goldT.l ? rt(goldT) : '—'}</div><div class="s">${pct(rp(goldT), 1)} · ${nGold} on the board · since Week 11</div></div></div>
     <div class="row" style="margin:14px 0;gap:8px;flex-wrap:wrap">${seg('ty', [['all', 'All'], ['Pass', 'Pass'], ['Rush', 'Rush'], ['Rec', 'Rec']], st.ty)} ${seg('pos', [['all', 'All'], ['QB', 'QB'], ['RB', 'RB'], ['WR', 'WR'], ['TE', 'TE']], st.pos)} ${seg('gold', [['all', 'All props'], ['gold', 'Gold cards only']], st.gold)}</div>
     <div class="sec"><h2>Best props</h2>${board.length ? `<div class="grid g2">${board.slice(0, 30).map(card).join('')}</div>${board.length > 30 ? `<p class="dim">+ ${board.length - 30} more above ${(MIN_EV * 100).toFixed(0)}%.</p>` : ''}` : '<div class="empty">Nothing clears the bar right now. Props post midweek and fill in through Sunday morning.</div>'}</div>
+    ${frozenHtml}
     ${graded.length ? `<div class="sec"><h2>Record</h2><div class="grid g3">
       <div class="card" style="padding:4px 12px"><table class="t"><tr><th>Type</th><th class="r">Record</th><th class="r">Hit</th></tr>${breakdown((r) => STATS[r.p.stat].label, Object.values(STATS).map((s) => [s.label, s.label]))}</table></div>
       <div class="card" style="padding:4px 12px"><table class="t"><tr><th>Position</th><th class="r">Record</th><th class="r">Hit</th></tr>${breakdown((r) => r.pos, ['QB', 'RB', 'WR', 'TE'].map((x) => [x, x]))}</table></div>
