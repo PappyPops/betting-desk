@@ -1,7 +1,7 @@
 // Cooking from Scratch: every Louisiana scratch-off still for sale, read from the official prize tables.
 // Return per $1, "heat" (are the good prizes lasting longer than the tickets?), real odds of a $500+ prize now,
 // and what it costs on average to hit one. Not a tip to buy: every game returns less than it costs.
-import { api, esc, pct, seg, onSeg, store, howTo, wireHow, footNote, clearCache } from './core.js?v=202612031642';
+import { api, esc, pct, seg, onSeg, store, howTo, wireHow, footNote, clearCache } from './core.js?v=202612031702';
 
 const money = (n) => n >= 1e6 ? `$${(n / 1e6).toFixed(n % 1e6 ? 1 : 0)}M` : n >= 1000 ? `$${Math.round(n).toLocaleString()}` : `$${n % 1 ? n.toFixed(2) : n}`;
 const cents = (x) => `${Math.round(x * 100)}¢`;
@@ -29,17 +29,35 @@ export function analyze(g) {
   const ret = clamp((ev - 0.6) / 0.3, 0, 1), heat = clamp((heat500 - 0.6) / 1.2, 0, 1), topLeft = top.remaining / top.total;
   let score = 100 * (0.5 * ret + 0.3 * heat + 0.2 * topLeft);
   if (left < 0.2) score *= 0.6 + 2 * left; // one leftover jackpot on a nearly empty shelf is loud but hard to find
+  // what the sub-$500 prizes hand back per ticket, so the cost of chasing a big one can be counted net of them
+  const evSmall = tiers.filter((t) => t.val < 500).reduce((a, t) => a + t.remaining * t.val, 0) / ticketsLeft;
+  // two independent reads of how much of the book has sold; when they disagree the tickets-left estimate is rough
+  const grp = (lo, hi) => { const g = tiers.filter((t) => t.val > lo && t.val <= hi); const tot = g.reduce((a, t) => a + t.total, 0); return tot >= 60 ? g.reduce((a, t) => a + t.claimed, 0) / tot : null; };
+  const sA = grp(0, 20), sB = grp(20, 100), rough = sA !== null && sB !== null && Math.abs(sA - sB) > 0.12;
   const tags = [];
   if (sold < 0.25) tags.push('FRESH');
   if (left < 0.15 && top.remaining > 0) tags.push('LONE JACKPOT');
   if (heat500 >= 1.15 && top.remaining > 0) tags.push('SIZZLING'); else if (heat500 < 0.85) tags.push('FADING'); else if (sold >= 0.25) tags.push('ON PACE');
   if (left < 0.25 && bigRem > 0) tags.push('LAST CALL');
   return { g, price, tiers, printed, sold, left, ticketsLeft, ev, evLaunch, big, bigRem, heat500, top, topHeat, topLeft, odds500, score: Math.round(score), tags,
-    cost500: price * odds500, loss: price * (1 - ev), bigFloor: big[big.length - 1].val };
+    cost500: price * odds500, evSmall, net500: odds500 * Math.max(0, price - evSmall), rough, loss: price * (1 - ev), bigFloor: big[big.length - 1].val };
 }
 
 // chance of at least one $500+ prize when spending `budget` on this game
 const hitChance = (a, budget) => 1 - Math.pow(1 - 1 / a.odds500, Math.floor(budget / a.price));
+
+// chance of finishing ahead (winning back more than you spent) with `budget` on one game: a seeded simulation of the unclaimed prize pool
+const simCache = new Map();
+function sim(a, budget, trials = 3000) {
+  const k = Math.floor(budget / a.price); if (k < 1) return null;
+  const key = `${a.g.num}|${budget}|${a.ticketsLeft | 0}`; if (simCache.has(key)) return simCache.get(key);
+  let seed = (a.g.num * 2654435761) >>> 0;
+  const rnd = () => { seed = (seed + 0x6D2B79F5) >>> 0; let t = seed; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  let c = 0; const cum = a.tiers.map((t) => (c += t.remaining / a.ticketsLeft)); const norm = c > 1 ? c : 1;
+  let ahead = 0;
+  for (let i = 0; i < trials; i++) { let w = 0; for (let j = 0; j < k; j++) { const u = rnd() * norm; if (u >= c) continue; let x = 0; while (cum[x] < u) x++; w += a.tiers[x].val; } if (w > k * a.price) ahead++; }
+  const out = { k, ahead: ahead / trials }; simCache.set(key, out); return out;
+}
 
 function blurb(a) {
   const t = a.top, shelf = `${t.remaining} of ${t.total} ${money(t.val)} prizes are still unclaimed`;
@@ -56,6 +74,16 @@ function trend(a, snaps) {
   if (s.length < 2) return null;
   const old = analyze({ ...a.g, tiers: s[0].tiers });
   return old ? { days: Math.round((new Date(s[s.length - 1].day) - new Date(s[0].day)) / 86400e3), ev: a.ev - old.ev, heat: a.heat500 - old.heat500, sold: a.sold - old.sold } : null;
+}
+
+// how fast the book is selling, from the daily snapshots
+function pace(a, snaps) {
+  const sn = snaps.filter((x) => x.num === a.g.num).sort((x, y) => x.day.localeCompare(y.day));
+  if (sn.length < 2) return null;
+  const old = analyze({ ...a.g, tiers: sn[0].tiers }); if (!old) return null;
+  const days = Math.max(1, Math.round((new Date(sn[sn.length - 1].day) - new Date(sn[0].day)) / 86400e3));
+  const perDay = (a.sold - old.sold) / days;
+  return { days, perDay, out: perDay > 0.002 ? a.left / perDay : null, oddsThen: old.odds500 };
 }
 
 export async function render(el) {
@@ -93,7 +121,7 @@ export async function render(el) {
       <div class="grid g4" style="margin-top:10px">
         <div class="card stat"><div class="k">Back per $1</div><div class="v num">${cents(a.ev)}</div><div class="s">launch ${cents(a.evLaunch)} · you lose about ${money(a.loss)} a ticket on average</div></div>
         <div class="card stat"><div class="k">$500+ odds now</div><div class="v num" style="font-size:24px">${isFinite(a.odds500) ? `1 in ${Math.round(a.odds500).toLocaleString()}` : '—'}</div><div class="s">${a.bigRem.toLocaleString()} prizes of ${money(a.bigFloor)}+ left</div></div>
-        <div class="card stat"><div class="k">Cost to hit one</div><div class="v num" style="font-size:24px">${isFinite(a.cost500) ? money(a.cost500) : '—'}</div><div class="s">average spend per ${money(a.bigFloor)}+ prize</div></div>
+        <div class="card stat"><div class="k">Cost to hit one</div><div class="v num" style="font-size:24px">${isFinite(a.cost500) ? money(a.cost500) : '—'}</div><div class="s">average spend per ${money(a.bigFloor)}+ prize; about ${money(a.net500)} after the small prizes you win along the way</div></div>
         <div class="card stat"><div class="k">Book left</div><div class="v num">${pct(a.left, 0)}</div><div class="s">about ${Math.round(a.ticketsLeft).toLocaleString()} of ${Math.round(a.printed).toLocaleString()} tickets</div></div></div>
       <p style="font-size:13.5px;margin:10px 0">Spending <b>$${st.budget}</b> on this game ($${a.price} × ${Math.floor(st.budget / a.price)}): about a <b>${pct(hitChance(a, st.budget), 1)}</b> chance of at least one ${money(a.bigFloor)}+ prize.${tr && tr.days ? ` Over the last ${tr.days} days the return moved ${tr.ev >= 0 ? '+' : '−'}${Math.abs(Math.round(tr.ev * 100))}¢ and $500+ heat ${tr.heat >= 0 ? '+' : '−'}${Math.abs(tr.heat).toFixed(2)}.` : ''}</p>
       <div style="overflow-x:auto"><table class="t"><tr><th>Prize</th><th class="r">Printed</th><th class="r">Left</th><th class="r">Heat</th><th class="r">Odds printed</th><th class="r">Odds now</th></tr>
@@ -109,26 +137,43 @@ export async function render(el) {
     const sharp = [...pool].sort((a, b) => b.ev - a.ev)[0];
     const prices = [...new Set(A.map((a) => a.price))].sort((a, b) => a - b);
     const open = st.open ? A.find((a) => a.g.num === st.open) : null;
+    const k = (a) => Math.floor(st.budget / a.price);
+    const buys = pool.filter((a) => a.price <= st.budget && isFinite(a.odds500)).map((a) => ({ a, p: hitChance(a, st.budget) })).sort((x, y) => y.p - x.p).slice(0, 3).map((o) => ({ ...o, sim: sim(o.a, st.budget), pc: pace(o.a, snaps) }));
+    const buyCard = ({ a, p, sim: sm, pc }, hero) => `<div class="card ${hero ? 'hl' : ''}" data-open="${a.g.num}" style="cursor:pointer;${hero ? 'border-color:var(--gold)' : ''}">
+      <div class="row" style="gap:10px">${a.g.img ? `<img src="${esc(a.g.img)}" alt="" width="64" height="37" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display='none'" style="border-radius:6px;object-fit:cover">` : ''}
+        <div style="flex:1;min-width:0"><div class="dim" style="font-size:12px">${hero ? 'BEST BUY · ' : ''}$${a.price} × ${k(a)} · No. ${a.g.num}</div><div class="disp" style="font-size:${hero ? 22 : 18}px;line-height:1.15">${esc(a.g.name)}</div></div>
+        <div style="text-align:right"><div class="disp mint" style="font-size:${hero ? 26 : 20}px">${pct(p, p < 0.1 ? 1 : 0)}</div><div class="dim" style="font-size:11px">chance of ${money(a.bigFloor)}+</div></div></div>
+      <div class="grid g3" style="margin-top:8px;text-align:center;gap:6px">
+        <div><div class="dim" style="font-size:10.5px">FINISH AHEAD</div><b class="num">${sm ? pct(sm.ahead, sm.ahead < 0.1 ? 1 : 0) : '—'}</b></div>
+        <div><div class="dim" style="font-size:10.5px">$500+ ODDS NOW</div><b class="num">1 in ${Math.round(a.odds500).toLocaleString()}</b></div>
+        <div><div class="dim" style="font-size:10.5px">TOP LEFT</div><b class="num">${a.top.remaining}/${a.top.total}</b></div></div>
+      <div class="dim" style="font-size:12px;margin-top:6px">${money(a.top.val)} top prize · about ${pct(a.left, 0)} of the book left${pc && pc.out ? ` · selling ${pct(pc.perDay, 1)} a day, gone in about ${Math.round(pc.out)} days` : ''}${a.rough ? ' · <span class="clay">tickets-left estimate is rough</span>' : ''}</div></div>`;
+    const bestHtml = `<div class="sec"><h2>What to buy with $${st.budget}</h2><p class="sub">Every game with $500+ prizes still out, ranked by your chance of landing one with this budget on a single game. “Finish ahead” is the chance you win back more than you spent. Both come from the unclaimed prize counts.</p>
+      ${buys.length ? `<div class="grid g3">${buys.map((b, i) => buyCard(b, i === 0)).join('')}</div>` : '<div class="card dim">Nothing at this price fits the budget.</div>'}</div>`;
+    const movers = pool.map((a) => ({ a, pc: pace(a, snaps) })).filter((o) => o.pc && o.pc.oddsThen && isFinite(o.pc.oddsThen) && isFinite(o.a.odds500) && o.pc.oddsThen / o.a.odds500 >= 1.1).sort((x, y) => y.pc.oddsThen / y.a.odds500 - x.pc.oddsThen / x.a.odds500).slice(0, 3);
+    const moversHtml = movers.length ? `<div class="sec"><h2>Getting better</h2><p class="sub">Games whose odds of a $500+ prize improved the most over the snapshots we have, meaning tickets sold while the big prizes stayed out.</p>
+      <div class="grid g3">${movers.map(({ a, pc }) => `<div class="card" data-open="${a.g.num}" style="cursor:pointer"><div class="dim" style="font-size:12px">$${a.price} · No. ${a.g.num}</div><div class="disp" style="font-size:18px">${esc(a.g.name)}</div><div style="font-size:13px;margin-top:4px">$500+ odds went from <b>1 in ${Math.round(pc.oddsThen).toLocaleString()}</b> to <b>1 in ${Math.round(a.odds500).toLocaleString()}</b> in ${pc.days} day${pc.days > 1 ? 's' : ''}.</div></div>`).join('')}</div></div>` : '';
     el.innerHTML = `
     <div class="ph"><div><div class="kicker">Louisiana scratch-offs</div><h1>Cooking from Scratch</h1><p>Every scratch-off still for sale, read from the Louisiana Lottery’s own prize tables: what comes back per dollar, whether the big prizes are outlasting the tickets, and the real odds of a $500+ prize right now.</p></div>
       <button class="btn" data-act="refresh">↻ Refresh</button></div>
     <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:12px">${seg('price', [['all', 'All'], ...prices.map((p) => [String(p), `$${p}`])], st.price)}
       <span class="row" style="gap:6px;font-size:13px"><span class="dim">Budget</span>${seg('budget', [[10, '$10'], [20, '$20'], [50, '$50'], [100, '$100']].map(([v, l]) => [String(v), l]), String(st.budget))}</span></div>
     ${open ? detail(open) : ''}
-    <div class="sec"><h2>Top three</h2><p class="sub">Ranked by plate score: return per dollar, how well the $500+ prizes are holding up, and how much of the top prize is left. Tap any card for the full prize table.</p>
-      <div class="grid g3">${byScore.slice(0, 3).map((a, i) => card(a, i)).join('')}</div>
-      ${sharp ? `<p class="dim" style="font-size:13px;margin-top:8px">Best raw return: ${esc(sharp.g.name)} ($${sharp.price}) at ${cents(sharp.ev)} per $1${byScore.slice(0, 3).includes(sharp) ? '.' : ', kept off the podium because the book is thin or the big prizes aren’t keeping pace.'}</p>` : ''}</div>
-    <div class="sec"><h2>Best shot at $500+</h2><p class="sub">Lowest odds of a $500+ prize on the next ticket: tickets still out divided by $500+ prizes still unclaimed. “Cost to hit one” in each breakdown is what that takes in dollars at this price.</p>
-      <div class="grid g3">${shot.slice(0, 3).map((a, i) => card(a, i, 'odds')).join('')}</div></div>
+    ${bestHtml}
+    ${moversHtml}
     ${last.length ? `<div class="sec"><h2>Last call</h2><p class="sub">Almost sold out (under a quarter of the tickets left) but still holding $500+ prizes. These are the ones to grab if a store still has them.</p><div class="grid g3">${last.slice(0, 6).map((a, i) => card(a, i)).join('')}</div></div>` : ''}
+    <details style="margin-top:16px"><summary style="cursor:pointer;font-weight:700">All ${pool.length} games, by price</summary>
     ${(st.price === 'all' ? prices : [Number(st.price)]).map((p) => { const rack = byScore.filter((a) => a.price === p); return `<div class="sec"><h2>The $${p} rack</h2>
       <div class="card" style="padding:4px 12px;overflow-x:auto"><table class="t"><tr><th>Game</th><th class="r">Per $1</th><th class="r">$500+ heat</th><th class="r">Top left</th><th class="r">$500+ odds</th><th class="r">Score</th></tr>
       ${rack.map((a) => `<tr data-open="${a.g.num}" style="cursor:pointer"><td><b>${esc(a.g.name)}</b> <span class="dim" style="font-size:12px">No. ${a.g.num}</span><div>${a.tags.map(chip).join(' ')}</div></td><td class="r num">${cents(a.ev)}</td><td class="r num ${a.heat500 >= 1.15 ? 'mint' : a.heat500 < 0.85 ? 'clay' : ''}">${a.heat500.toFixed(2)}×</td><td class="r num">${a.top.remaining}/${a.top.total}</td><td class="r num">${isFinite(a.odds500) ? `1 in ${Math.round(a.odds500).toLocaleString()}` : '—'}</td><td class="r num"><b>${a.score}</b></td></tr>`).join('')}</table></div></div>`; }).join('')}
+    </details>
     ${howTo('How the numbers are made', `<ol>
       <li><b>Tickets still out</b> are estimated from the small prizes (up to $100 and free tickets), because those get cashed almost as soon as they’re scratched. If 40% of them are claimed, about 40% of the book has sold. Prizes not yet cashed make this run a little high early on.</li>
       <li><b>Per $1</b> is the prize money still unclaimed divided by the tickets still out, compared with the return printed on launch day. Every game is under $1: on average, scratch-offs lose money.</li>
       <li><b>Heat</b> is how much of a prize tier is left divided by how much of the book is left. 1.00× is exactly on pace; above it, the good prizes are lasting longer than the tickets. $500 and up is the shelf that counts; a game that never pays $500 uses its top prize.</li>
       <li><b>Odds now</b> is tickets still out divided by prizes still unclaimed in that tier. <b>Cost to hit one</b> is those odds times the ticket price.</li>
+      <li><b>Chance of a big prize</b> is the odds above, applied to every ticket you can buy with the budget. <b>Finish ahead</b> is a simulation of the unclaimed prize pool (3,000 runs): the share of runs where your winnings beat what you spent. <b>Net cost to hit one</b> subtracts the small prizes you win on the way.</li>
+      <li><b>Rough estimate</b> means two independent reads of how much of the book has sold disagree by more than 12 points, so treat the odds as approximate. Sales pace and “getting better” come from our daily snapshots and fill in as they build up.</li>
       <li><b>Plate score</b> blends return (50%), $500+ heat (30%) and top prizes left (20%). A nearly sold-out book is marked down, because one leftover jackpot makes the numbers loud and the ticket hard to find.</li></ol>`, 'sc')}
     <p class="stamp">${meta.n} games read${meta.hidden ? `, ${meta.hidden} hidden because no $500+ prize is left` : ''}${meta.upd ? `; the lottery’s tables were last updated ${esc(meta.upd)}` : ''}. Checked every 6 hours. Trends fill in as daily snapshots build up.</p>
     ${footNote('Prize tables: louisianalottery.com. Not the Louisiana Lottery and not a tip to buy. Scratch-offs return less than they cost on average; a high score means the published prize file looks richer than the pace of sales, not that the next ticket wins.')}`;

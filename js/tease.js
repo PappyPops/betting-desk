@@ -1,6 +1,6 @@
-import { games, esc, logo, seg, onSeg, store, line, odds, pct, decOdds, fmtTime, fmtDay, howTo, wireHow, footNote, copy, ncdf, clearCache, sgn } from './core.js?v=202612031642';
-import { nflHist, teamRows } from './hist.js?v=202612031642';
-import { mountParlay } from './parlay.js?v=202612031642';
+import { games, esc, logo, seg, onSeg, store, line, odds, pct, decOdds, fmtTime, fmtDay, howTo, wireHow, footNote, copy, ncdf, clearCache, sgn } from './core.js?v=202612031702';
+import { nflHist, teamRows } from './hist.js?v=202612031702';
+import { mountParlay } from './parlay.js?v=202612031702';
 
 // The model is an estimate, so a slip needs a real cushion (3%+) before it's called a play.
 const EDGE = 0.03;
