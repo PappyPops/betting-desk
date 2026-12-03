@@ -1,7 +1,7 @@
-import { games, blob, api, esc, seg, onSeg, store, pct, fmtTime, fmtDay, howTo, wireHow, footNote, clearCache, copy } from './core.js?v=202612022258';
-import { nflHist } from './hist.js?v=202612022258';
-import { trackBtn } from './mybets.js?v=202612022258';
-import { roundRobin, decOf, amOf } from './rr.js?v=202612022258';
+import { games, blob, api, esc, seg, onSeg, store, pct, fmtTime, fmtDay, howTo, wireHow, footNote, clearCache, copy } from './core.js?v=202612031642';
+import { nflHist } from './hist.js?v=202612031642';
+import { trackBtn } from './mybets.js?v=202612031642';
+import { roundRobin, decOf, amOf } from './rr.js?v=202612031642';
 
 const GROUP = (pos) => pos === 'QB' ? 'QB' : pos === 'TE' ? 'TE' : pos === 'WR' ? 'WR' : 'RB';
 const K_RUSH = 60, K_REC = 50, K_OPP = 8;

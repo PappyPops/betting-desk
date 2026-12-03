@@ -1,5 +1,5 @@
 // Slant, NBA side: DraftKings player props priced against each player's recent form (ESPN game log), ranked by expected value at −110.
-import { api, apiAll, ncdf, esc, fmtTime, pct, seg, onSeg, store, footNote, clearCache, SB_URL, SB_KEY } from './core.js?v=202612022258';
+import { api, apiAll, ncdf, esc, fmtTime, pct, seg, onSeg, store, footNote, clearCache, SB_URL, SB_KEY } from './core.js?v=202612031642';
 
 const PAY = 100 / 110;
 const MIN_EV = 0.06, GOLD = 0.15, MODEL_W = 0.25;

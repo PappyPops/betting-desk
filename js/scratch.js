@@ -1,7 +1,7 @@
 // Cooking from Scratch: every Louisiana scratch-off still for sale, read from the official prize tables.
 // Return per $1, "heat" (are the good prizes lasting longer than the tickets?), real odds of a $500+ prize now,
 // and what it costs on average to hit one. Not a tip to buy: every game returns less than it costs.
-import { api, esc, pct, seg, onSeg, store, howTo, wireHow, footNote, clearCache } from './core.js?v=202612022258';
+import { api, esc, pct, seg, onSeg, store, howTo, wireHow, footNote, clearCache } from './core.js?v=202612031642';
 
 const money = (n) => n >= 1e6 ? `$${(n / 1e6).toFixed(n % 1e6 ? 1 : 0)}M` : n >= 1000 ? `$${Math.round(n).toLocaleString()}` : `$${n % 1 ? n.toFixed(2) : n}`;
 const cents = (x) => `${Math.round(x * 100)}¢`;
@@ -66,8 +66,10 @@ export async function render(el) {
     try {
       const games = await api('lotto_games?select=*&active=eq.true&order=price', { ttl: 600_000 });
       snaps = await api(`lotto_snaps?select=num,day,tiers&day=gte.${new Date(Date.now() - 15 * 86400e3).toISOString().slice(0, 10)}&order=day&limit=2000`, { ttl: 600_000 });
-      A = games.map(analyze).filter(Boolean);
-      meta = { n: games.length, upd: games.map((g) => g.source_updated).filter(Boolean).sort().pop(), at: games.map((g) => g.updated_at).sort().pop() };
+      // only games that still have an unclaimed $500+ prize are worth showing
+      const all = games.map(analyze).filter(Boolean);
+      A = all.filter((a) => a.tiers.some((t) => t.val >= 500 && t.remaining > 0));
+      meta = { n: games.length, hidden: all.length - A.length, upd: games.map((g) => g.source_updated).filter(Boolean).sort().pop(), at: games.map((g) => g.updated_at).sort().pop() };
     } catch (e) { el.innerHTML = `<div class="err">Couldn’t read the board (${esc(e.message)}). Try Refresh.</div>`; return; }
     draw();
   }
@@ -128,7 +130,7 @@ export async function render(el) {
       <li><b>Heat</b> is how much of a prize tier is left divided by how much of the book is left. 1.00× is exactly on pace; above it, the good prizes are lasting longer than the tickets. $500 and up is the shelf that counts; a game that never pays $500 uses its top prize.</li>
       <li><b>Odds now</b> is tickets still out divided by prizes still unclaimed in that tier. <b>Cost to hit one</b> is those odds times the ticket price.</li>
       <li><b>Plate score</b> blends return (50%), $500+ heat (30%) and top prizes left (20%). A nearly sold-out book is marked down, because one leftover jackpot makes the numbers loud and the ticket hard to find.</li></ol>`, 'sc')}
-    <p class="stamp">${meta.n} games read${meta.upd ? `; the lottery’s tables were last updated ${esc(meta.upd)}` : ''}. Checked every 6 hours. Trends fill in as daily snapshots build up.</p>
+    <p class="stamp">${meta.n} games read${meta.hidden ? `, ${meta.hidden} hidden because no $500+ prize is left` : ''}${meta.upd ? `; the lottery’s tables were last updated ${esc(meta.upd)}` : ''}. Checked every 6 hours. Trends fill in as daily snapshots build up.</p>
     ${footNote('Prize tables: louisianalottery.com. Not the Louisiana Lottery and not a tip to buy. Scratch-offs return less than they cost on average; a high score means the published prize file looks richer than the pace of sales, not that the next ticket wins.')}`;
     onSeg(el, 'price', (v) => { st.price = v; store.set('sc:price', v); draw(); });
     onSeg(el, 'budget', (v) => { st.budget = Number(v); store.set('sc:budget', st.budget); draw(); });
