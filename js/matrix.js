@@ -1,7 +1,7 @@
-import { games as loadGames, esc, seg, onSeg, store, pct, fmtTime, fmtDay, howTo, wireHow, footNote, clearCache, logo } from './core.js?v=202612031747';
-import { nflHist } from './hist.js?v=202612031747';
-import { makeContext, parseSystem, matchSystem, gradePick, pickLabel } from './systems.js?v=202612031747';
-import { RESEARCH, gradeResearch, researchLabel, BREAK_EVEN, nbaGames } from './research.js?v=202612031747';
+import { games as loadGames, esc, seg, onSeg, store, pct, fmtTime, fmtDay, howTo, wireHow, footNote, clearCache, logo } from './core.js?v=202612031756';
+import { nflHist } from './hist.js?v=202612031756';
+import { makeContext, parseSystem, matchSystem, gradePick, pickLabel } from './systems.js?v=202612031756';
+import { RESEARCH, gradeResearch, researchLabel, BREAK_EVEN, nbaGames } from './research.js?v=202612031756';
 
 const NFL_IN_RECORD = (g) => g.season < 2026 || (g.season === 2026 && g.week <= 9); // original NFL records run through 2026 week 9
 const CFB_FROM_WEEK = 5; // original college records run through 2026 week 4
@@ -129,7 +129,7 @@ async function buildMatrix() {
     }).sort((a, b) => (a.g.date + a.g.time).localeCompare(b.g.date + b.g.time));
   }
 
-  return { now, file, hist, NG, CG, NB, ctx, systems, caches, exact, close, checked, sinceAll, sinceBadged, cfbWeeks, nflWeeks, researchUpcoming, upcoming, boards };
+  return { now, file, hist, NG, CG, NB, ctx, systems, caches, exact, close, checked, sinceAll, sinceBadged, cfbWeeks, nflWeeks, after, researchUpcoming, upcoming, boards };
 }
 
 export async function render(el) {
@@ -141,7 +141,7 @@ export async function render(el) {
     el.querySelector('[data-act=retry]').onclick = () => { clearCache(); render(el); };
     return;
   }
-  const { now, file, hist, NG, CG, NB, ctx, systems, caches, exact, close, checked, sinceAll, sinceBadged, cfbWeeks, nflWeeks, researchUpcoming, upcoming, boards } = M;
+  const { now, file, hist, NG, CG, NB, ctx, systems, caches, exact, close, checked, sinceAll, sinceBadged, cfbWeeks, nflWeeks, after, researchUpcoming, upcoming, boards } = M;
 
   function sysRow(s) {
     const r = s.record, sr = rate(s.since);
