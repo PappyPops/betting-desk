@@ -1,7 +1,7 @@
-import { games, api, esc, logo, line, sgn, odds, pct, fmtTime, fmtDay, footNote, lastSync, ago, clearCache, howTo, wireHow, store, SB_URL, SB_KEY } from './core.js?v=202612031810';
-import { bestBets, gradeFinal } from './bets.js?v=202612031810';
-import { trackBtn } from './mybets.js?v=202612031810';
-import { NEWS } from './news.js?v=202612031810';
+import { games, api, esc, logo, line, sgn, odds, pct, fmtTime, fmtDay, footNote, lastSync, ago, clearCache, howTo, wireHow, store, SB_URL, SB_KEY } from './core.js?v=202612041909';
+import { bestBets, gradeFinal, whyLines } from './bets.js?v=202612041909';
+import { trackBtn } from './mybets.js?v=202612041909';
+import { NEWS } from './news.js?v=202612041909';
 
 const LG = { nfl: 'NFL', cfb: 'College', nba: 'NBA' };
 
@@ -80,7 +80,7 @@ async function fillBets(box) {
   const cand = bets.filter((b) => b.tier === 'best' && b.market !== 'teaser' && new Date(b.g.start_time).getTime() - Date.now() < 30 * 3600e3 && new Date(b.g.start_time).getTime() > Date.now()).sort((a, b) => b.score - a.score)[0] ?? null;
   // log the list so it can be graded (lines are re-read on the server; started games are frozen)
   fetch(`${SB_URL}/functions/v1/logbets`, { method: 'POST', headers: { 'content-type': 'application/json', apikey: SB_KEY },
-    body: JSON.stringify({ complete: true, potd: cand ? { espn_id: cand.gid, market: cand.market, side: cand.side } : undefined, bets: bets.map((b) => ({ espn_id: b.gid, market: b.market, side: b.side, score: b.score.toFixed(4), tier: b.tier, sources: b.srcs.map((x) => x.short).join(', ') })) }) }).catch(() => {});
+    body: JSON.stringify({ complete: true, potd: cand ? { espn_id: cand.gid, market: cand.market, side: cand.side, why: whyLines(cand).join('\n') } : undefined, bets: bets.map((b) => ({ espn_id: b.gid, market: b.market, side: b.side, score: b.score.toFixed(4), tier: b.tier, sources: b.srcs.map((x) => x.short).join(', ') })) }) }).catch(() => {});
   // grade what's been logged
   const past = logged.filter((b) => new Date(b.start_time).getTime() < Date.now());
   const fin = new Map();
@@ -110,7 +110,7 @@ async function fillBets(box) {
     const c = clvOf(p, g); if (c) { pr.clvN++; if (c.pts > 0) pr.clvBeat++; }
   }
   const todayRow = potdRows.find((p) => p.day === etDay) ?? null;
-  const potdBet = todayRow ?? (cand ? { espn_id: cand.gid, market: cand.market, side: cand.side, line: cand.line, sources: cand.srcs.map((x) => x.short).join(', '), pending: true } : null);
+  const potdBet = todayRow ?? (cand ? { espn_id: cand.gid, market: cand.market, side: cand.side, line: cand.line, sources: cand.srcs.map((x) => x.short).join(', '), why: whyLines(cand).join('\n'), pending: true } : null);
   let potdG = null;
   if (potdBet) potdG = (todayRow ? (await api(`games?select=id,league,state,start_time,home,away,home_score,away_score,data&id=eq.${todayRow.espn_id}`, { ttl: 300_000 }))[0] : cand?.g) ?? null;
   const potdRes = todayRow ? gradeFinal(todayRow, potdG) : null;
@@ -118,7 +118,7 @@ async function fillBets(box) {
       <div class="row" style="justify-content:space-between;font-size:12.5px"><span class="chip gold">Pick of the Day</span><span class="dim">${esc(fmtDay(new Date().toISOString()))}</span></div>
       ${potdBet && potdG ? `<div class="dim" style="font-size:13px;margin-top:8px">${LGN[potdG.league] ?? potdG.league} · ${esc(potdG.data?.away?.short ?? potdG.away)} @ ${esc(potdG.data?.home?.short ?? potdG.home)} · ${esc(fmtDay(potdG.start_time))} ${esc(fmtTime(potdG.start_time))}</div>
         <div class="disp" style="font-size:30px;margin:2px 0 4px">${esc(betLabel(potdBet, potdG))} ${potdRes ? `<span class="chip ${potdRes === 'W' ? 'mint' : potdRes === 'L' ? 'clay' : ''}">${potdRes === 'W' ? 'Won' : potdRes === 'L' ? 'Lost' : 'Push'}</span>` : ''}</div>
-        <div class="dim" style="font-size:12.5px">${esc(potdBet.sources ?? '')}</div>
+        <div style="font-size:13.5px;margin-top:8px"><b>Why:</b>${(potdBet.why ? potdBet.why.split('\n') : [potdBet.sources ?? '']).map((x) => `<div style="margin-top:3px">• ${esc(x)}</div>`).join('')}</div>
         <div class="stamp" style="margin:6px 0 0">${todayRow ? `Frozen ${esc(fmtTime(todayRow.frozen_at))} at this number. One pick a day, the strongest best bet starting in the next 30 hours.` : 'Freezes the moment this page logs it. One pick a day.'}</div>`
       : `<div class="disp" style="font-size:22px;margin:8px 0 4px">No pick today</div><div class="dim" style="font-size:13px">Nothing clears the best-bet bar for a game in the next 30 hours. Passing is part of the record.</div>`}
       <div class="grid g4" style="margin-top:12px">

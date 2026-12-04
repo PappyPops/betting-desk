@@ -17,13 +17,13 @@ globalThis.localStorage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) 
 globalThis.window = globalThis;
 
 const { SB_URL, SB_KEY } = await import('../js/core.js');
-const { bestBets } = await import('../js/bets.js');
+const { bestBets, whyLines } = await import('../js/bets.js');
 const { bets, sources } = await bestBets();
 const now = Date.now();
 const cand = bets.filter((b) => b.tier === 'best' && b.market !== 'teaser' && new Date(b.g.start_time).getTime() - now < 30 * 3600e3 && new Date(b.g.start_time).getTime() > now).sort((a, b) => b.score - a.score)[0] ?? null;
 const body = {
   complete: true,
-  potd: cand ? { espn_id: cand.gid, market: cand.market, side: cand.side } : undefined,
+  potd: cand ? { espn_id: cand.gid, market: cand.market, side: cand.side, why: whyLines(cand).join('\n') } : undefined,
   bets: bets.map((b) => ({ espn_id: b.gid, market: b.market, side: b.side, score: b.score.toFixed(4), tier: b.tier, sources: b.srcs.map((x) => x.short).join(', ') })),
 };
 // refuse to wipe the saved list if scoring returned nothing because a source failed to load

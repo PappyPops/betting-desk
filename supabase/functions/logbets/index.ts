@@ -43,7 +43,7 @@ Deno.serve(async (req) => {
     const r: any = rows.find((x) => x.espn_id === String(pk.espn_id) && x.market === pk.market && x.side === pk.side);
     if (r && r.tier === 'best' && r.market !== 'teaser') {
       const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date(now));
-      const { error } = await sb.from('potd').upsert({ day, espn_id: r.espn_id, league: r.league, start_time: r.start_time, market: r.market, side: r.side, line: r.line, score: r.score, sources: r.sources }, { onConflict: 'day', ignoreDuplicates: true });
+      const { error } = await sb.from('potd').upsert({ day, espn_id: r.espn_id, league: r.league, start_time: r.start_time, market: r.market, side: r.side, line: r.line, score: r.score, sources: r.sources, why: typeof pk.why === 'string' ? pk.why.slice(0, 700) : null }, { onConflict: 'day', ignoreDuplicates: true });
       potd = !error;
     }
   }

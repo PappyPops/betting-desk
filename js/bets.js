@@ -1,10 +1,10 @@
 // Best bets: every tool's current reads on the same games, weighted by how each tool has actually done on games
 // it hadn't seen yet. A source with no record, or a record under break-even, gets no weight.
-import { api, apiAll, games } from './core.js?v=202612031810';
-import { matrixData } from './matrix.js?v=202612031810';
-import { RESEARCH, BREAK_EVEN } from './research.js?v=202612031810';
-import { CUTS, grade as cutGrade } from './linelife.js?v=202612031810';
-import { flagNow, loadFlags, gradeFlags, historyNote } from './moves.js?v=202612031810';
+import { api, apiAll, games } from './core.js?v=202612041909';
+import { matrixData } from './matrix.js?v=202612041909';
+import { RESEARCH, BREAK_EVEN } from './research.js?v=202612041909';
+import { CUTS, grade as cutGrade } from './linelife.js?v=202612041909';
+import { flagNow, loadFlags, gradeFlags, historyNote } from './moves.js?v=202612041909';
 
 const BE = 110 / 210;
 const K = 150; // shrink each record toward break-even as if it had 150 more games at exactly break-even
@@ -21,6 +21,21 @@ function gradeFinal(b, g) {
   if (b.market === 'tot') { const d = hs + as - ln; return d === 0 ? 'P' : (d > 0) === (b.side === 'over') ? 'W' : 'L'; }
   if (b.market === 'ml') return hs === as ? 'P' : (b.side === 'home') === (hs > as) ? 'W' : 'L';
   const m = (b.side === 'home' ? hs - as : as - hs) + ln; return m === 0 ? 'P' : m > 0 ? 'W' : 'L'; // sp and teaser legs
+}
+// A bet's reasons in plain English, one line per tool that backs it
+export function whyLines(b) {
+  const rec = (x) => `${x.w}–${x.l}`;
+  const lines = b.srcs.map((x) => {
+    if (x.id.startsWith('juice-')) return `Most of the money is on this side while most of the public tickets are on the other. ${x.name.replace('The Juice: ', '')} reads like this are ${rec(x)} so far.`;
+    if (x.id.startsWith('capn-sharp')) return `${x.count ?? 3}+ handicappers who have been winning in this sport are on this side (stacks like it are ${rec(x)}).`;
+    if (x.id.startsWith('capn-')) return `${x.count ?? 3} handicappers are on this side (stacks like it are ${rec(x)}).`;
+    if (x.id.startsWith('matrix-')) return `It fits situational systems that have held up since they were found (${rec(x)}).`;
+    if (x.id.startsWith('cut-')) return `${x.name.replace('Line Life: ', '')}: a rule that held up in both halves of history (${rec(x)} over 2014–2025).`;
+    if (x.id === 'moves') return `The line has moved toward this side, a kind of move that is ${rec(x)} so far.`;
+    return `${x.name} (${x.note}).`;
+  });
+  if (b.against?.length) lines.push(`Against it: ${b.against.map((x) => x.short).join(', ')} take the other side.`);
+  return lines;
 }
 export { gradeFinal };
 
