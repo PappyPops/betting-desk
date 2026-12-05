@@ -1,10 +1,10 @@
 // Best bets: every tool's current reads on the same games, weighted by how each tool has actually done on games
 // it hadn't seen yet. A source with no record, or a record under break-even, gets no weight.
-import { api, apiAll, games } from './core.js?v=202612041909';
-import { matrixData } from './matrix.js?v=202612041909';
-import { RESEARCH, BREAK_EVEN } from './research.js?v=202612041909';
-import { CUTS, grade as cutGrade } from './linelife.js?v=202612041909';
-import { flagNow, loadFlags, gradeFlags, historyNote } from './moves.js?v=202612041909';
+import { api, apiAll, games } from './core.js?v=202612051620';
+import { matrixData } from './matrix.js?v=202612051620';
+import { RESEARCH, BREAK_EVEN } from './research.js?v=202612051620';
+import { CUTS, grade as cutGrade } from './linelife.js?v=202612051620';
+import { flagNow, loadFlags, gradeFlags, historyNote } from './moves.js?v=202612051620';
 
 const BE = 110 / 210;
 const K = 150; // shrink each record toward break-even as if it had 150 more games at exactly break-even
@@ -29,7 +29,7 @@ export function whyLines(b) {
     if (x.id.startsWith('juice-')) return `Most of the money is on this side while most of the public tickets are on the other. ${x.name.replace('The Juice: ', '')} reads like this are ${rec(x)} so far.`;
     if (x.id.startsWith('capn-sharp')) return `${x.count ?? 3}+ handicappers who have been winning in this sport are on this side (stacks like it are ${rec(x)}).`;
     if (x.id.startsWith('capn-')) return `${x.count ?? 3} handicappers are on this side (stacks like it are ${rec(x)}).`;
-    if (x.id.startsWith('matrix-')) return `It fits situational systems that have held up since they were found (${rec(x)}).`;
+    if (x.id.startsWith('matrix-')) return `It fits situational ideas that are still holding up on new games.`;
     if (x.id.startsWith('cut-')) return `${x.name.replace('Line Life: ', '')}: a rule that held up in both halves of history (${rec(x)} over 2014–2025).`;
     if (x.id === 'moves') return `The line has moved toward this side, a kind of move that is ${rec(x)} so far.`;
     return `${x.name} (${x.note}).`;
@@ -63,14 +63,13 @@ export async function bestBets() {
     sources.push(src);
     for (const g of mx.upcoming.NFL) { const m = r.pick(g); if (m) add(src, g.espn, m.kind === 'teaser' ? 'teaser' : m.kind === 'total' ? 'tot' : m.kind === 'moneyline' ? 'ml' : 'sp', m.side); }
   }
-  // 2. Matrix badged systems, judged on games since they were found
-  for (const lg of ['NFL', 'NCAAF']) {
-    const b = mx.sinceBadged[lg];
-    const src = { id: `matrix-${lg}`, name: `Matrix badged ${lg === 'NFL' ? 'NFL' : 'college'} systems`, short: 'Matrix', w: b.w, l: b.l, edge: edgeOf(b.w, b.l), note: `badged plays since found ${b.w}–${b.l}` };
+  // 2. Matrix: only independent ideas that are holding up on new games, judged on the frozen forward record (not system counts)
+  {
+    const f = mx.fwd, src = { id: 'matrix-fwd', name: 'Matrix validated ideas', short: 'Matrix', w: f.w, l: f.l, edge: edgeOf(f.w, f.l), note: `frozen plays ${f.w}–${f.l}` };
     sources.push(src);
-    for (const { g, hits } of mx.boards[lg]) {
-      const seen = new Set();
-      for (const h of hits.filter((x) => x.s.qualified)) { const k = `${h.m.kind}|${h.m.side}`; if (seen.has(k)) continue; seen.add(k); add({ ...src, count: hits.filter((x) => x.s.qualified && x.m.side === h.m.side && x.m.kind === h.m.kind).length }, g.espn ?? g.id, h.m.kind === 'moneyline' ? 'ml' : h.m.kind === 'total' ? 'tot' : 'sp', h.m.side); }
+    for (const lg of ['NFL', 'NCAAF']) for (const { g, angleHits } of mx.boards[lg]) for (const h of angleHits) {
+      const n = h.angles.filter((a) => a.status === 'Holding').length; if (!n) continue;
+      add({ ...src, count: n }, g.espn ?? g.id, h.kind === 'moneyline' ? 'ml' : h.kind === 'total' ? 'tot' : 'sp', h.side);
     }
   }
   // 3. Line Life totals rules that held on both halves of history; weighted on 2014–2025

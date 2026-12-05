@@ -33,5 +33,6 @@ export const NEWS = [
   { date: '2026-11-17', tool: 'linelife', title: 'Moving-line flags', text: 'Lines that move off the opener are flagged with the number to get and the number where it’s no longer worth chasing, and every flag is graded.' },
   { date: '2026-11-16', tool: 'desk', title: 'Best bets on Today', text: 'One list combining every tool, weighted by how each one has done on games it hadn’t seen, logged and graded.' },
   { date: '2026-11-16', tool: 'paint', title: 'In the Paint and Redzone', text: 'NBA totals projected before tip and at every quarter break; NFL anytime-touchdown chances, calibrated to what has actually happened.' },
+  { date: '2026-12-05', tool: 'matrix', title: 'Matrix rebuilt around validated ideas', text: 'The 464 systems are grouped into independent ideas, each retested on games played after it was found. Only ideas that are holding up show as plays, failed ones are retired, and every play is frozen before kickoff so the record can’t be edited later. Today’s best bets no longer count how many systems agree.' },
   { date: '2026-11-16', tool: 'matrix', title: 'Matrix and research systems', text: '464 situational systems matched to this week and graded since they were found, plus research-backed systems tested before and after publication.' },
 ];

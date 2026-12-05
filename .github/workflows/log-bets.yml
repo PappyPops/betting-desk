@@ -14,3 +14,4 @@ jobs:
         with: { node-version: 22 }
       - run: node ci/log-bets.mjs
       - run: node ci/log-slant.mjs
+      - run: node ci/log-matrix.mjs

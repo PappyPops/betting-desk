@@ -1,7 +1,7 @@
-import { games, api, esc, logo, line, sgn, odds, pct, fmtTime, fmtDay, footNote, lastSync, ago, clearCache, howTo, wireHow, store, SB_URL, SB_KEY } from './core.js?v=202612041909';
-import { bestBets, gradeFinal, whyLines } from './bets.js?v=202612041909';
-import { trackBtn } from './mybets.js?v=202612041909';
-import { NEWS } from './news.js?v=202612041909';
+import { games, api, esc, logo, line, sgn, odds, pct, fmtTime, fmtDay, footNote, lastSync, ago, clearCache, howTo, wireHow, store, SB_URL, SB_KEY } from './core.js?v=202612051620';
+import { bestBets, gradeFinal, whyLines } from './bets.js?v=202612051620';
+import { trackBtn } from './mybets.js?v=202612051620';
+import { NEWS } from './news.js?v=202612051620';
 
 const LG = { nfl: 'NFL', cfb: 'College', nba: 'NBA' };
 
