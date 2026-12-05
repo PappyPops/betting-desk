@@ -15,7 +15,7 @@ const bk = (n) => BUCKETS.find(([a, b]) => n >= a && n <= b);
 const lab = ([a, b]) => b === 999 ? `${a}+` : a === b ? `${a}` : `${a}-${b}`;
 function study(league, only) {
   const games = new Map(); // game id -> Map(side key -> {n, gr, kind})
-  for (const s of M.systems.filter((x) => x.league === league && (!only || only(s = x)))) {
+  for (const s of M.systems.filter((x) => x.league === league && (!only || only(x)))) {
     for (const { g, m, gr } of s.since.games) {
       const key = `${m.kind}|${m.side}`; let G = games.get(g.id); if (!G) games.set(g.id, G = new Map());
       let e = G.get(key); if (!e) G.set(key, e = { n: 0, gr, kind: m.kind }); e.n++;
