@@ -1,13 +1,16 @@
 // Slant: NFL player props before kickoff, ranked by expected value at −110, with every pick graded after the game.
-import { api, games, esc, fmtTime, fmtDay, pct, sgn, seg, onSeg, store, howTo, wireHow, footNote, clearCache } from './core.js?v=202612060340';
-import { STATS, TYPE_GROUP, propData, project, probOver, boxVal, calibrate } from './propmodel.js?v=202612060340';
-import { trackBtn } from './mybets.js?v=202612060340';
-import { renderNba } from './slantnba.js?v=202612060340';
+import { api, games, esc, fmtTime, fmtDay, pct, sgn, seg, onSeg, store, howTo, wireHow, footNote, clearCache } from './core.js?v=202612061410';
+import { STATS, TYPE_GROUP, propData, project, probOver, boxVal, calibrate } from './propmodel.js?v=202612061410';
+import { trackBtn } from './mybets.js?v=202612061410';
+import { renderNba } from './slantnba.js?v=202612061410';
 
 const PAY = 100 / 110;
 export const MIN_EV = 0.06; // a pick needs 6%+ expected value at −110 (about 55.5% to win)
 const GOLD = 0.15; // a prop at +15% expected value or better is a gold card; the EV-band table on the page shows whether those really hit more often
 // TD counts and tiny lines (1.5 catches and the like) usually carry heavy juice that the free feed doesn't show, so they're priced but never picked
+// how often he has cleared this exact number lately, newest games first; pushes counted apart. Context, not a probability.
+const vsLine = (vals, line, side) => { let w = 0, l = 0, p = 0; for (const v of vals) { if (v === line) p++; else if ((v > line) === (side === 'over')) w++; else l++; } return { w, l, p, n: vals.length }; };
+const lineTrend = (r) => { const l10 = r.pr.form.l10 ?? r.pr.form.last, a = vsLine(l10.slice(0, 5), r.line, r.side), b = vsLine(l10, r.line, r.side); if (a.n < 3) return ''; const t = (x) => `${x.w}–${x.l}${x.p ? `–${x.p}` : ''}`; return `<div class="dim" style="font-size:12.5px">${r.side === 'over' ? 'Over' : 'Under'} ${r.line} in his last ${a.n}: ${t(a)}${b.n > a.n ? ` · last ${b.n}: ${t(b)}` : ''}${a.n >= 5 && a.w >= 4 ? ' <span class="chip mint" style="font-size:10px">4 of 5</span>' : a.n >= 5 && a.w <= 1 ? ' <span class="chip clay" style="font-size:10px">cold vs line</span>' : ''}</div>`; };
 export const isPickable = (r) => PICKABLE(r);
 // A yardage line far below the player's recent form means the book expects him out or barely used (a 4.5 line for a receiver averaging 40+); that's news the free feed can't show, not an edge
 const COLLAPSED = (r) => STATS[r.p.stat].yards && r.pr?.model > 0 && r.line < 0.35 * r.pr.model;
@@ -106,6 +109,7 @@ async function renderNfl(el) {
       <div style="font-size:12.5px;margin-top:8px">Projected <b>${r.pr.mean.toFixed(1)}</b> (form and matchup ${r.pr.model.toFixed(1)}, then weighted ${Math.round(r.pr.wModel * 100)}/${Math.round(100 - r.pr.wModel * 100)} with the line) · ${pct(r.pS, 0)} to hit</div>
       ${r.pr.sit.notes.length || r.pr.against ? `<div style="font-size:12.5px;margin-top:6px;padding-top:6px;border-top:1px solid var(--line2)">${r.pr.against ? '<div class="clay">• The line has moved the other way since it opened, so the model counts for half as much.</div>' : ''}${r.pr.sit.notes.map((n) => `<div>• ${esc(n)}</div>`).join('')}</div>` : ''}
       <div class="dim" style="font-size:12.5px">Last ${r.pr.form.last.length}: ${r.pr.form.last.map((x) => Math.round(x * 10) / 10).join(' · ')}. ${esc(posRank(r))}</div>
+      ${lineTrend(r)}
       <div style="text-align:right;margin-top:8px">${trackBtn({ gid: String(r.p.game_id), market: 'prop', aid: String(r.p.athlete_id), stat: r.p.stat, side: r.side, line: r.line, name: r.a.name, game: `${r.team} vs ${r.opp}`, start: r.g.start_time, tool: 'Slant' })}</div></div>`;
     el.innerHTML = `
     <div class="ph"><div><div class="kicker">NFL player props</div><h1>Slant</h1><p>Every DraftKings player prop priced against recent form and the matchup, ranked by expected value. Every pick is graded after the game.</p></div>

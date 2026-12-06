@@ -1,7 +1,7 @@
 // Shared NFL player-prop model for Slant (before kickoff) and At the Whistle (at each quarter break).
 // Projections use only weeks before the game, so past weeks can be checked honestly.
-import { api, blob, ncdf } from './core.js?v=202612060340';
-import { nflHist } from './hist.js?v=202612060340';
+import { api, blob, ncdf } from './core.js?v=202612061410';
+import { nflHist } from './hist.js?v=202612061410';
 
 export const STATS = {
   pass_yds: { label: 'Pass yds', cols: ['passing_yards'], box: ['pass_yds'], pos: ['QB'], yards: true },
@@ -73,7 +73,7 @@ function form(list, wk, s) {
   const last = g.slice(-4).reverse(); const w = [4, 3, 2, 1];
   const lw = last.reduce((a, r, i) => a + val(r, s) * w[i], 0) / w.slice(0, last.length).reduce((a, x) => a + x, 0);
   const sa = g.reduce((a, r) => a + val(r, s), 0) / g.length;
-  return { mean: 0.6 * lw + 0.4 * sa, last: last.map((r) => val(r, s)), games: g.length };
+  return { mean: 0.6 * lw + 0.4 * sa, last: last.map((r) => val(r, s)), l10: g.slice(-10).reverse().map((r) => val(r, s)), games: g.length };
 }
 
 // spread of outcomes around a projection, by stat. Once calibrate() has run, this is measured from how far the
