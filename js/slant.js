@@ -1,15 +1,17 @@
 // Slant: NFL player props before kickoff, ranked by expected value at −110, with every pick graded after the game.
-import { api, games, esc, fmtTime, fmtDay, pct, sgn, seg, onSeg, store, howTo, wireHow, footNote, clearCache } from './core.js?v=202612060022';
-import { STATS, TYPE_GROUP, propData, project, probOver, boxVal, calibrate } from './propmodel.js?v=202612060022';
-import { trackBtn } from './mybets.js?v=202612060022';
-import { renderNba } from './slantnba.js?v=202612060022';
+import { api, games, esc, fmtTime, fmtDay, pct, sgn, seg, onSeg, store, howTo, wireHow, footNote, clearCache } from './core.js?v=202612060340';
+import { STATS, TYPE_GROUP, propData, project, probOver, boxVal, calibrate } from './propmodel.js?v=202612060340';
+import { trackBtn } from './mybets.js?v=202612060340';
+import { renderNba } from './slantnba.js?v=202612060340';
 
 const PAY = 100 / 110;
 export const MIN_EV = 0.06; // a pick needs 6%+ expected value at −110 (about 55.5% to win)
 const GOLD = 0.15; // a prop at +15% expected value or better is a gold card; the EV-band table on the page shows whether those really hit more often
 // TD counts and tiny lines (1.5 catches and the like) usually carry heavy juice that the free feed doesn't show, so they're priced but never picked
 export const isPickable = (r) => PICKABLE(r);
-const PICKABLE = (r) => r.p.stat !== 'pass_td' && !(r.line < 2.5 && !STATS[r.p.stat].yards) && !r.status; // and never a player on the injury report
+// A yardage line far below the player's recent form means the book expects him out or barely used (a 4.5 line for a receiver averaging 40+); that's news the free feed can't show, not an edge
+const COLLAPSED = (r) => STATS[r.p.stat].yards && r.pr?.model > 0 && r.line < 0.35 * r.pr.model;
+const PICKABLE = (r) => r.p.stat !== 'pass_td' && !(r.line < 2.5 && !STATS[r.p.stat].yards) && !r.status && !COLLAPSED(r); // and never a player on the injury report
 
 export async function slantRows() {
   const d = await propData();
