@@ -1,7 +1,7 @@
 // DK Edge Board: price DraftKings' derivative markets off their own full-game line, check parlays, boosts and alt totals,
 // and log bets against the closing line. Everything runs in the browser; the log and settings stay on this device.
-import { esc, seg, onSeg, store, howTo, wireHow, footNote } from './core.js?v=202612061831';
-import { dec, fmtAm, parseAm, noVig, SPORT, fairGame, pOver, pCover, blend, evOf, kellyStake, flag, jointP, simTotals } from './edgemath.js?v=202612061831';
+import { esc, seg, onSeg, store, howTo, wireHow, footNote } from './core.js?v=202612071543';
+import { dec, fmtAm, parseAm, noVig, SPORT, fairGame, pOver, pCover, blend, evOf, kellyStake, flag, jointP, simTotals } from './edgemath.js?v=202612071543';
 
 const $ = (v, d = 2) => (v < 0 ? '−' : '') + '$' + Math.abs(v).toFixed(d);
 const P = (x, d = 1) => x == null || Number.isNaN(x) ? '—' : (x * 100).toFixed(d) + '%';

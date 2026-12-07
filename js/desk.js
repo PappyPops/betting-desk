@@ -1,7 +1,7 @@
-import { games, api, esc, logo, line, sgn, odds, pct, fmtTime, fmtDay, footNote, lastSync, ago, clearCache, howTo, wireHow, store, SB_URL, SB_KEY } from './core.js?v=202612061831';
-import { bestBets, gradeFinal, whyLines } from './bets.js?v=202612061831';
-import { trackBtn } from './mybets.js?v=202612061831';
-import { NEWS } from './news.js?v=202612061831';
+import { games, api, esc, logo, line, sgn, odds, pct, fmtTime, fmtDay, footNote, lastSync, ago, clearCache, howTo, wireHow, store, SB_URL, SB_KEY } from './core.js?v=202612071543';
+import { bestBets, gradeFinal, whyLines } from './bets.js?v=202612071543';
+import { trackBtn } from './mybets.js?v=202612071543';
+import { NEWS } from './news.js?v=202612071543';
 
 const LG = { nfl: 'NFL', cfb: 'College', nba: 'NBA' };
 
@@ -114,6 +114,19 @@ async function fillBets(box) {
   let potdG = null;
   if (potdBet) potdG = (todayRow ? (await api(`games?select=id,league,state,start_time,home,away,home_score,away_score,data&id=eq.${todayRow.espn_id}`, { ttl: 300_000 }))[0] : cand?.g) ?? null;
   const potdRes = todayRow ? gradeFinal(todayRow, potdG) : null;
+  // log of every Pick of the Day: newest first, the last 7 show and the rest scroll inside the box
+  const hg = new Map();
+  { const hid = potdRows.map((p) => p.espn_id); for (let i = 0; i < hid.length; i += 150) for (const g of await api(`games?select=id,league,home,away,data&id=in.(${hid.slice(i, i + 150).join(',')})`, { ttl: 300_000 }).catch(() => [])) hg.set(String(g.id), g); }
+  const logRows = potdRows.map((p) => {
+    const g = hg.get(String(p.espn_id)), f = fin.get(String(p.espn_id)), r = gradeFinal(p, f), c = clvOf(p, f);
+    return { p, g, r, u: r ? unitsOf(p, r) : null, c, label: g ? betLabel(p, g) : `${p.market} ${p.line}`, game: g ? `${esc(g.data?.away?.short ?? g.away)} @ ${esc(g.data?.home?.short ?? g.home)}` : '', lg: LGN[g?.league] ?? '' };
+  });
+  const logHtml = logRows.length ? `<details style="margin-top:12px"><summary style="cursor:pointer;font-size:13px;color:var(--gold)">Pick log · ${logRows.length} pick${logRows.length === 1 ? '' : 's'} (newest first)</summary>
+    <div style="max-height:${Math.min(logRows.length, 7) * 52 + 36}px;overflow-y:auto;margin-top:8px;border:1px solid var(--line2);border-radius:8px;padding:0 10px"><table class="t" style="width:100%"><tr style="position:sticky;top:0;background:var(--surface)"><th>Day</th><th>Pick</th><th class="r">Close</th><th>Result</th><th class="r">Units</th></tr>
+    ${logRows.map(({ p, r, u, c, label, game, lg }) => `<tr><td class="num" style="white-space:nowrap">${esc(new Date(p.day + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }))}</td><td><b>${esc(label)}</b><div class="dim" style="font-size:11.5px">${lg ? lg + ' · ' : ''}${game}</div></td>
+      <td class="r num ${c ? (c.pts > 0 ? 'mint' : c.pts < 0 ? 'clay' : 'dim') : 'dim'}" title="Points better (+) or worse (−) than the closing line">${c ? (c.ml ? `${c.pts > 0 ? '+' : ''}${(c.pts * 100).toFixed(1)}%` : `${c.pts > 0 ? '+' : ''}${c.pts.toFixed(1)}`) : '—'}</td>
+      <td>${r ? `<span class="chip ${r === 'W' ? 'mint' : r === 'L' ? 'clay' : ''}">${r === 'W' ? 'Won' : r === 'L' ? 'Lost' : 'Push'}</span>` : '<span class="dim">Pending</span>'}</td><td class="r num ${u > 0 ? 'mint' : u < 0 ? 'clay' : ''}">${u === null ? '—' : `${u > 0 ? '+' : ''}${u.toFixed(2)}`}</td></tr>`).join('')}</table></div>
+    <div class="stamp" style="margin:6px 0 0">Each pick is frozen at the number it was first logged. “Close” is how many points better the closing line was than ours; positive is good.</div></details>` : '';
   const potdHtml = `<div class="card hl" style="margin-bottom:14px;border-width:2px">
       <div class="row" style="justify-content:space-between;font-size:12.5px"><span class="chip gold">Pick of the Day</span><span class="dim">${esc(fmtDay(new Date().toISOString()))}</span></div>
       ${potdBet && potdG ? `<div class="dim" style="font-size:13px;margin-top:8px">${LGN[potdG.league] ?? potdG.league} · ${esc(potdG.data?.away?.short ?? potdG.away)} @ ${esc(potdG.data?.home?.short ?? potdG.home)} · ${esc(fmtDay(potdG.start_time))} ${esc(fmtTime(potdG.start_time))}</div>
@@ -125,7 +138,7 @@ async function fillBets(box) {
         <div class="stat"><div class="k">Record</div><div class="v num">${rt(pr)}</div><div class="s">${pct(rp(pr), 1)} · since Dec 3, 2026</div></div>
         <div class="stat"><div class="k">Units</div><div class="v num ${pr.u > 0 ? 'mint' : pr.u < 0 ? 'clay' : ''}">${pr.u >= 0 ? '+' : ''}${pr.u.toFixed(2)}</div><div class="s">1 unit per pick, −110 spreads/totals</div></div>
         <div class="stat"><div class="k">Beat the close</div><div class="v num">${pr.clvN ? pct(pr.clvBeat / pr.clvN, 0) : '—'}</div><div class="s">${pr.clvN} graded with a closing line</div></div>
-        <div class="stat"><div class="k">Picks so far</div><div class="v num">${potdRows.length}</div><div class="s">${potdRows.length < 30 ? 'under 30 proves nothing yet' : 'sample is building'}</div></div></div></div>`;
+        <div class="stat"><div class="k">Picks so far</div><div class="v num">${potdRows.length}</div><div class="s">${potdRows.length < 30 ? 'under 30 proves nothing yet' : 'sample is building'}</div></div></div>${logHtml}</div>`;
   const legs = bets.filter((b) => b.market === 'teaser');
   const straight = bets.filter((b) => b.market !== 'teaser').slice(0, 12);
   const card = (b) => { const g = b.g, est = b.be + b.score;
