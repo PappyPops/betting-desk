@@ -1,7 +1,7 @@
-import { games, blob, api, esc, seg, onSeg, store, pct, fmtTime, fmtDay, howTo, wireHow, footNote, clearCache, copy } from './core.js?v=202612072305';
-import { nflHist } from './hist.js?v=202612072305';
-import { trackBtn } from './mybets.js?v=202612072305';
-import { roundRobin, decOf, amOf } from './rr.js?v=202612072305';
+import { games, blob, api, esc, seg, onSeg, store, pct, fmtTime, fmtDay, howTo, wireHow, footNote, clearCache, copy } from './core.js?v=202612072308';
+import { nflHist } from './hist.js?v=202612072308';
+import { trackBtn } from './mybets.js?v=202612072308';
+import { roundRobin, decOf, amOf } from './rr.js?v=202612072308';
 
 const GROUP = (pos) => pos === 'QB' ? 'QB' : pos === 'TE' ? 'TE' : pos === 'WR' ? 'WR' : 'RB';
 const K_RUSH = 60, K_REC = 50, K_OPP = 8;
@@ -323,7 +323,7 @@ export async function render(el) {
       <li><b>Spot:</b> scaled by his team’s implied points from the DraftKings spread and total, and by how many touchdowns the defense allows to his position.</li>
       <li><b>Injuries:</b> players ESPN lists as out or doubtful are dropped, and 70% of their expected carries and targets move to healthy teammates at the same position. Questionable players stay on with a tag.</li>
       <li><b>Tap any player</b> for the full breakdown: role, matchup, spot, and four 0–100 bars (usage, matchup, finishing, script).</li>
-      <li><b>Kept honest:</b> every past week is re-forecast using only earlier weeks, then the forecasts are fitted to what actually happened, so a 40% here has scored about 40% of the time (table below). QB passing touchdowns don’t count. Injury news isn’t included, so check status before you bet.</li></ol>`, 'rz')}
+      <li><b>Kept honest:</b> every past week is re-forecast using only earlier weeks, then the forecasts are fitted to what actually happened, so a 40% here has scored about 40% of the time (table below). QB passing touchdowns don’t count. Out and injured-reserve players are removed and running backs follow the depth chart (refreshed hourly), but late-breaking news isn’t covered, so check status before you bet.</li></ol>`, 'rz')}
     <div class="grid g4">${groups.map((g) => { const c = cal[g]; return `<div class="card stat"><div class="k">${g}s, forecast vs actual</div><div class="v num">${c.n ? `${pct(c.pred / c.n)} → ${pct(c.act / c.n)}` : '—'}</div><div class="s">${c.n} player-games before calibration</div></div>`; }).join('')}</div>
     <div class="card" style="padding:4px 12px;margin-top:12px;overflow-x:auto"><table class="t"><tr><th>After calibration, forecast band</th><th class="r">Player-games</th><th class="r">Forecast</th><th class="r">Actually scored</th></tr>
       ${bands.map((b) => `<tr><td>${Math.round(b.lo * 100)}–${Math.round(b.hi * 100)}%</td><td class="r num">${b.n}</td><td class="r num">${pct(b.f)}</td><td class="r num">${pct(b.a)}</td></tr>`).join('')}</table></div>

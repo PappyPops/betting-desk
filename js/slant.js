@@ -1,8 +1,8 @@
 // Slant: NFL player props before kickoff, ranked by expected value at −110, with every pick graded after the game.
-import { api, games, esc, fmtTime, fmtDay, pct, sgn, seg, onSeg, store, howTo, wireHow, footNote, clearCache } from './core.js?v=202612072305';
-import { STATS, TYPE_GROUP, propData, project, probOver, boxVal, calibrate } from './propmodel.js?v=202612072305';
-import { trackBtn } from './mybets.js?v=202612072305';
-import { renderNba } from './slantnba.js?v=202612072305';
+import { api, games, esc, fmtTime, fmtDay, pct, sgn, seg, onSeg, store, howTo, wireHow, footNote, clearCache } from './core.js?v=202612072308';
+import { STATS, TYPE_GROUP, propData, project, probOver, boxVal, calibrate } from './propmodel.js?v=202612072308';
+import { trackBtn } from './mybets.js?v=202612072308';
+import { renderNba } from './slantnba.js?v=202612072308';
 
 const PAY = 100 / 110;
 export const MIN_EV = 0.06; // a pick needs 6%+ expected value at −110 (about 55.5% to win)
@@ -27,6 +27,9 @@ export async function slantRows() {
   const finals = new Map(); for (const s of await api(`whistle_snaps?select=game_id,box&period=eq.4&limit=1000`, { ttl: 300_000 })) finals.set(String(s.game_id), s.box);
   const ctxRows = new Map((await api('game_context?select=*&limit=1000', { ttl: 300_000 })).map((c) => [String(c.game_id), c]));
   const OUT = /^(out|doubtful|injured reserve|ir|suspension)/i;
+  // fuller injury source: the ESPN rosters (catches IR and Out that the game report can miss)
+  const stInj = await api('nfl_status?select=athlete_id,name,inj&inj=not.is.null&limit=1000', { ttl: 600_000 }).catch(() => []);
+  const stById = new Map(stInj.map((r) => [String(r.athlete_id), r.inj]));
   // each player's team (nflverse code), from his latest game, or failing that his listed team
   const teamOf = (a, g, hg) => {
     const l = a?.gsis ? d.byPid.get(a.gsis) || [] : [];
@@ -54,7 +57,7 @@ export async function slantRows() {
     const team = teamOf(a, g, hg); if (!team) continue;
     const ctx = ctxFor(g, hg, team);
     const me = ctx.injuries.find((x) => String(x.id) === String(p.athlete_id));
-    if (me && OUT.test(me.status || '')) continue;
+    if ((me && OUT.test(me.status || '')) || OUT.test(stById.get(String(p.athlete_id)) || '')) continue;
     const opp = team === hg.home_team ? hg.away_team : hg.home_team;
     const pos = d.posOf.get(a.gsis) || a.pos;
     const line = Number(g.state === 'pre' ? p.line_now : p.line_close);
