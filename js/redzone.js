@@ -1,7 +1,7 @@
-import { games, blob, api, esc, seg, onSeg, store, pct, fmtTime, fmtDay, howTo, wireHow, footNote, clearCache, copy } from './core.js?v=202612071543';
-import { nflHist } from './hist.js?v=202612071543';
-import { trackBtn } from './mybets.js?v=202612071543';
-import { roundRobin, decOf, amOf } from './rr.js?v=202612071543';
+import { games, blob, api, esc, seg, onSeg, store, pct, fmtTime, fmtDay, howTo, wireHow, footNote, clearCache, copy } from './core.js?v=202612072305';
+import { nflHist } from './hist.js?v=202612072305';
+import { trackBtn } from './mybets.js?v=202612072305';
+import { roundRobin, decOf, amOf } from './rr.js?v=202612072305';
 
 const GROUP = (pos) => pos === 'QB' ? 'QB' : pos === 'TE' ? 'TE' : pos === 'WR' ? 'WR' : 'RB';
 const K_RUSH = 60, K_REC = 50, K_OPP = 8;
@@ -82,16 +82,22 @@ async function buildRedzone() {
   const now = new Date();
   const live = await games({ league: 'nfl', from: new Date(now.getTime() - 5 * 3600e3).toISOString(), to: new Date(now.getTime() + 9 * 86400e3).toISOString() });
   // injury report (ESPN, saved with the prop lines) and ESPN id -> nflverse id
-  const [ctxRows, ath, tdRows] = await Promise.all([
+  const [ctxRows, ath, tdRows, stRows] = await Promise.all([
     api('game_context?select=game_id,injuries&limit=500', { ttl: 600_000 }).catch(() => []),
     (async () => { const out = []; for (let off = 0; off < 8000; off += 1000) { const p = await api(`athletes?select=id,gsis,team&gsis=not.is.null&offset=${off}&limit=1000`, { ttl: 3600_000 }).catch(() => []); out.push(...p); if (p.length < 1000) break; } return out; })(),
-    api('td_odds?select=game_id,athlete_id,american&american=not.is.null', { ttl: 300_000 }).catch(() => [])
+    api('td_odds?select=game_id,athlete_id,american&american=not.is.null', { ttl: 300_000 }).catch(() => []),
+    // every team's roster and depth chart from ESPN: injured reserve, Out, and who leads the backfield (the per-game injury report misses IR players)
+    (async () => { const out = []; for (let off = 0; off < 4000; off += 1000) { const p = await api(`nfl_status?select=athlete_id,team,name,pos,inj,depth_pos,depth_rank&or=(inj.not.is.null,depth_pos.not.is.null)&offset=${off}&limit=1000`, { ttl: 600_000 }).catch(() => []); out.push(...p); if (p.length < 1000) break; } return out; })()
   ]);
   const gsisOf = new Map(ath.map((a) => [String(a.id), a.gsis]));
   const espnOf = new Map(ath.map((a) => [a.gsis, String(a.id)]));
   const rosterTeam = new Map(ath.map((a) => [a.gsis, a.team]));
   const injBy = new Map(ctxRows.map((c) => [String(c.game_id), (c.injuries || []).map((x) => ({ ...x, gsis: gsisOf.get(String(x.id)) })).filter((x) => x.gsis)]));
   const OUT = /^(out|doubtful|injured reserve|ir|suspension|pup)/i;
+  // team report from ESPN rosters: status per player (Active means nothing to report) and depth-chart spot
+  const stByTeam = new Map(); for (const r of stRows) { if (!stByTeam.has(r.team)) stByTeam.set(r.team, []); stByTeam.get(r.team).push(r); }
+  const depthOf = new Map(stRows.filter((r) => r.depth_pos && gsisOf.get(String(r.athlete_id))).map((r) => [gsisOf.get(String(r.athlete_id)), { pos: r.depth_pos, rank: r.depth_rank }]));
+  const nm = (x) => String(x || '').toLowerCase().replace(/[^a-z]/g, '');
   const tdOdds = new Map(tdRows.map((r) => [`${r.game_id}|${r.athlete_id}`, Number(r.american)]));
 
   // ---- backtest: each past week from earlier weeks only, against the closing line ----
@@ -147,8 +153,12 @@ async function buildRedzone() {
     const tot = g.total !== null ? Number(g.total) : hrow.total_line, sp = g.spread_home !== null ? Number(g.spread_home) : (hrow.spread_line !== null ? -hrow.spread_line : null);
     const sides = [[hrow.home_team, hrow.away_team, tot !== null && sp !== null ? tot / 2 - sp / 2 : null, g.data.home], [hrow.away_team, hrow.home_team, tot !== null && sp !== null ? tot / 2 + sp / 2 : null, g.data.away]];
     const list = [];
-    const inj = injBy.get(String(g.id)) || [];
-    const status = new Map(inj.map((x) => [x.gsis, x]));
+    const inj0 = injBy.get(String(g.id)) || [];
+    // add what the rosters say (IR, Out, Questionable) for both teams; the roster report is the newer, fuller one, so it wins on a clash
+    const fromRoster = [g.data.home.abbr, g.data.away.abbr].flatMap((ab) => stByTeam.get(ab) || []).filter((r) => r.inj && !/^active$/i.test(r.inj)).map((r) => ({ id: r.athlete_id, name: r.name, pos: r.pos, status: r.inj, gsis: gsisOf.get(String(r.athlete_id)) }));
+    const seen = new Set(fromRoster.map((x) => nm(x.name)));
+    const inj = [...fromRoster, ...inj0.filter((x) => !seen.has(nm(x.name)))];
+    const status = new Map(inj.filter((x) => x.gsis).map((x) => [x.gsis, x]));
     for (const [team, opp, implied, espnTeam] of sides) {
       const base = [];
       // players back from a missed stretch: listed on this team and not on the injury report
@@ -157,6 +167,13 @@ async function buildRedzone() {
       // players ruled out: their expected carries and targets move to healthy teammates at the same position
       const outs = base.filter((x) => OUT.test(status.get(x.pid)?.status || ''));
       const healthy = base.filter((x) => !OUT.test(status.get(x.pid)?.status || ''));
+      // the depth chart says who leads the backfield: if the model has the RB2 ahead of the RB1 on carries (he led while the starter was hurt), give the starter the bigger role
+      { const rbs = healthy.filter((x) => x.L.g === 'RB' && depthOf.get(x.pid)?.pos === 'RB').sort((a, b2) => depthOf.get(a.pid).rank - depthOf.get(b2.pid).rank);
+        if (rbs.length >= 2 && rbs[0].L.eC < rbs[1].L.eC) {
+          const [a, b2] = rbs, A = a.L, B = b2.L;
+          const na = lambda(m, players, a.pid, opp, implied, { c: B.eC - A.eC, t: B.eT - A.eT }, new Set([a.pid])), nb = lambda(m, players, b2.pid, opp, implied, { c: A.eC - B.eC, t: A.eT - B.eT }, new Set([b2.pid]));
+          if (na && nb) { a.L = { ...na, returning: A.returning }; b2.L = { ...nb, returning: B.returning }; a.depthNote = 'RB1 on the depth chart'; b2.depthNote = 'RB2 on the depth chart'; a.ovr = { c: B.eC - A.eC, t: B.eT - A.eT }; b2.ovr = { c: A.eC - B.eC, t: A.eT - B.eT }; }
+        } else if (rbs.length >= 2) { rbs[0].depthNote = 'RB1 on the depth chart'; rbs[1].depthNote = 'RB2 on the depth chart'; } }
       const freed = {}; for (const o of outs) { const f = freed[o.L.g] ??= { c: 0, t: 0, who: [] }; f.c += o.L.eC; f.t += o.L.eT; f.who.push(players[o.pid][0]); }
       for (const x of healthy) {
         let L = x.L, boostNote = null;
@@ -164,9 +181,9 @@ async function buildRedzone() {
         if (f && (f.c + f.t) >= 2) {
           const same = healthy.filter((y) => y.L.g === L.g), totC = same.reduce((a, y) => a + y.L.eC, 0) || 1, totT = same.reduce((a, y) => a + y.L.eT, 0) || 1;
           const add = { c: f.c * 0.7 * (L.eC / totC), t: f.t * 0.7 * (L.eT / totT) }; // 70%: some of the work goes to players not on this list
-          if (add.c + add.t >= 0.5) { L = { ...lambda(m, players, x.pid, opp, implied, add, new Set([x.pid])), returning: x.L.returning }; boostNote = { names: f.who, add: add.c + add.t }; }
+          if (add.c + add.t >= 0.5) { L = { ...lambda(m, players, x.pid, opp, implied, { c: add.c + (x.ovr?.c || 0), t: add.t + (x.ovr?.t || 0) }, new Set([x.pid])), returning: x.L.returning }; boostNote = { names: f.who, add: add.c + add.t }; }
         }
-        list.push({ pid: x.pid, name: players[x.pid][0], pos: players[x.pid][1], shot: players[x.pid][2], L, p: calP(L.g, toP(L.lam)), implied, espnTeam, opp, team, status: status.get(x.pid)?.status ?? null, boostNote, opImp: null });
+        list.push({ pid: x.pid, name: players[x.pid][0], pos: players[x.pid][1], shot: players[x.pid][2], L, p: calP(L.g, toP(L.lam)), implied, espnTeam, opp, team, status: status.get(x.pid)?.status ?? null, boostNote, depthNote: x.depthNote ?? null, opImp: null });
       }
       // depth: rank among teammates at the same position by expected work
       const teamList = list.filter((y) => y.team === team);
@@ -238,7 +255,7 @@ export async function render(el) {
   }
   const pCard = (x) => `<div class="row" data-rz="${esc(`${x._gid}|${x.pid}`)}" style="justify-content:space-between;padding:7px 0;border-top:1px solid var(--line);cursor:pointer" title="Tap for the breakdown">
     <span class="team">${x.shot ? `<img class="logo" style="width:30px;height:30px;border-radius:50%;object-fit:cover;background:var(--surface2)" src="${esc(x.shot)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}<span><b>${esc(x.name)}</b> <span class="dim">${esc(x.pos)} · ${esc(x.espnTeam.abbr)}</span>
-      ${x.status ? ` <span class="chip clay" style="font-size:10px">${esc(x.status)}</span>` : ''}${x.boostNote ? ' <span class="chip gold" style="font-size:10px">more work</span>' : ''}${x.L.returning ? ' <span class="chip" style="font-size:10px">back</span>' : ''}<div class="dim" style="font-size:12px">${x.L.eC >= 1 ? `${x.L.eC.toFixed(1)} carries` : ''}${x.L.eC >= 1 && x.L.eT >= 1 ? ' · ' : ''}${x.L.eT >= 1 ? `${x.L.eT.toFixed(1)} targets` : ''} · ${x.L.sRT + x.L.sCT} TD in ${x.L.gp} · last 4: ${x.L.last.join(', ')}</div></span></span>
+      ${x.status ? ` <span class="chip clay" style="font-size:10px">${esc(x.status)}</span>` : ''}${x.boostNote ? ' <span class="chip gold" style="font-size:10px">more work</span>' : ''}${x.L.returning ? ' <span class="chip" style="font-size:10px">back</span>' : ''}${x.depthNote ? ` <span class="chip" style="font-size:10px">${esc(x.depthNote)}</span>` : ''}<div class="dim" style="font-size:12px">${x.L.eC >= 1 ? `${x.L.eC.toFixed(1)} carries` : ''}${x.L.eC >= 1 && x.L.eT >= 1 ? ' · ' : ''}${x.L.eT >= 1 ? `${x.L.eT.toFixed(1)} targets` : ''} · ${x.L.sRT + x.L.sCT} TD in ${x.L.gp} · last 4: ${x.L.last.join(', ')}</div></span></span>
     <span style="text-align:right"><b class="disp num" style="font-size:22px">${pct(x.p)}</b><div class="dim" style="font-size:11px">${x.L.fOpp > 1.1 ? 'soft defense' : x.L.fOpp < 0.9 ? 'tough defense' : ''}${x.L.fTeam > 1.1 ? ' · high total' : x.L.fTeam < 0.9 ? ' · low total' : ''}</div></span></div>`;
 
   const money = (v) => `$${v >= 100 ? Math.round(v).toLocaleString() : v.toFixed(2)}`;
