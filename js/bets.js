@@ -1,10 +1,10 @@
 // Best bets: every tool's current reads on the same games, weighted by how each tool has actually done on games
 // it hadn't seen yet. A source with no record, or a record under break-even, gets no weight.
-import { api, apiAll, games } from './core.js?v=202612091457';
-import { matrixData } from './matrix.js?v=202612091457';
-import { RESEARCH, BREAK_EVEN } from './research.js?v=202612091457';
-import { CUTS, grade as cutGrade } from './linelife.js?v=202612091457';
-import { flagNow, loadFlags, gradeFlags, historyNote } from './moves.js?v=202612091457';
+import { api, apiAll, games, JUICE_MIN } from './core.js?v=202612091512';
+import { matrixData } from './matrix.js?v=202612091512';
+import { RESEARCH, BREAK_EVEN } from './research.js?v=202612091512';
+import { CUTS, grade as cutGrade } from './linelife.js?v=202612091512';
+import { flagNow, loadFlags, gradeFlags, historyNote } from './moves.js?v=202612091512';
 
 const BE = 110 / 210;
 const K = 150; // shrink each record toward break-even as if it had 150 more games at exactly break-even
@@ -46,7 +46,7 @@ export async function bestBets() {
     matrixData(),
     games({ league: 'nfl', from, to }), games({ league: 'cfb', from, to }), games({ league: 'nba', from, to }),
     api(`juice_bets?select=*&locked=eq.false&start_time=gte.${encodeURIComponent(new Date(now).toISOString())}`, { ttl: 60_000 }),
-    api('juice_bets?select=*&locked=eq.true&order=start_time.desc&limit=3000', { ttl: 300_000 }),
+    apiAll('juice_bets?select=*&locked=eq.true&order=start_time.desc', { ttl: 300_000 }),
     apiAll(`expert_picks?select=*&starts_at=gte.${encodeURIComponent(new Date(now - 45 * 86400e3).toISOString())}&order=starts_at.asc,id.asc`, { ttl: 300_000 }),
   ]);
   const G = new Map([...nfl, ...cfb, ...nba].map((g) => [String(g.id), g]));
@@ -99,7 +99,11 @@ export async function bestBets() {
     const GN = { nfl: 'NFL', cfb: 'college', nba: 'NBA' }, MN = { sp: 'sides', tot: 'totals' };
     const srcs = new Map();
     for (const [k, { w, l }] of rec) { const [lg, mk] = k.split('|'); const src = { id: `juice-${k}`, name: `The Juice: ${GN[lg] ?? lg} ${MN[mk] ?? mk}`, short: 'The Juice', w, l, edge: edgeOf(w, l), note: `${GN[lg] ?? lg} ${MN[mk] ?? mk} locked reads ${w}–${l}` }; srcs.set(k, src); sources.push(src); }
-    for (const b of juiceOpen) if (b.market !== 'ml') { const src = srcs.get(`${b.league}|${b.market}`); if (src) add(src, b.espn_id, b.market, side(b)); }
+    // only reads on games with enough bets to trust the split (see JUICE_MIN)
+    const vol = new Map();
+    const aids = [...new Set(juiceOpen.map((b) => b.action_id))];
+    for (let i = 0; i < aids.length; i += 150) for (const s of await api(`splits_latest?select=action_id,num_bets&action_id=in.(${aids.slice(i, i + 150).join(',')})`, { ttl: 60_000 })) vol.set(String(s.action_id), s.num_bets ?? 0);
+    for (const b of juiceOpen) if (b.market !== 'ml' && (vol.get(String(b.action_id)) ?? 0) >= JUICE_MIN.play) { const src = srcs.get(`${b.league}|${b.market}`); if (src) add(src, b.espn_id, b.market, side(b)); }
   }
   // 5. Cap'n Cash: three or more handicappers on the same side, judged on settled stacks
   {

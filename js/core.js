@@ -65,6 +65,9 @@ export async function lastSync() {
 }
 
 // ---------- formatting ----------
+// The Juice: tickets-vs-money splits mean little on a thin sample. Graded reads are scored at the last pregame number,
+// when almost every game has thousands of bets, so a read only counts as a play once the game has that kind of volume.
+export const JUICE_MIN = { read: 1000, play: 2500 };
 export const TZS = { ET: 'America/New_York', CT: 'America/Chicago', MT: 'America/Denver', PT: 'America/Los_Angeles', Local: undefined };
 export function tzPref() { return store.get('tz', 'CT'); }
 export function fmtTime(iso, opts = {}) {

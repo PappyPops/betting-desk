@@ -1,4 +1,4 @@
-import { api, apiAll, esc, seg, onSeg, store, pct, odds, line, fmtTime, fmtDay, howTo, wireHow, footNote, clearCache, ago, decOdds } from './core.js?v=202612091457';
+import { api, apiAll, JUICE_MIN, esc, seg, onSeg, store, pct, odds, line, fmtTime, fmtDay, howTo, wireHow, footNote, clearCache, ago, decOdds } from './core.js?v=202612091512';
 
 const LGS = [['nfl', 'NFL'], ['cfb', 'College'], ['nba', 'NBA']];
 const MK = { sp: 'Spread', tot: 'Total', ml: 'Moneyline' };
@@ -89,7 +89,8 @@ export async function render(el) {
 
   function card(r) {
     const d = r.data, mk = d.mk ?? {}, sig = d.sig ?? [];
-    const top = sig[0];
+    const nb = r.num_bets ?? 0, thin = nb < JUICE_MIN.read, early = !thin && nb < JUICE_MIN.play;
+    const top = thin ? null : sig[0];
     const juiciest = ['sp', 'tot', 'ml'].map((k) => [k, Math.max(Math.abs((mk[k]?.a?.m ?? 0) - (mk[k]?.a?.t ?? 0)), 0)]).sort((a, b) => b[1] - a[1])[0]?.[0];
     const live = r.status === 'inprogress', fin = r.status === 'complete';
     const when = live ? `<span class="pill-live">${esc(d.display || 'Live')}</span>` : fin ? '<span class="dim">Final</span>' : `${esc(fmtDay(r.start_time))} · ${esc(fmtTime(r.start_time))}`;
@@ -116,15 +117,17 @@ export async function render(el) {
       ${top ? `<div style="margin-top:10px;background:var(--gold);color:var(--gold-ink);border-radius:12px;padding:12px 14px">
         <div class="row" style="justify-content:space-between"><b style="font-size:11.5px;letter-spacing:.14em">THE READ</b><span style="font-size:12.5px"><b>${top.conf}</b> conf · <b>${pct(top.chance)}</b> market chance</span></div>
         <div class="disp" style="font-size:24px;font-weight:700">${esc(sideName(d, top.market, top.side))} ${lineTxt(top.market, top.market === 'ml' ? top.odds : top.line, top.side)}${top.market !== 'ml' && top.odds ? ` <span style="font-size:16px">(${odds(top.odds)})</span>` : ''}</div>
-        <div style="font-size:13.5px">${top.money}% of the money on ${esc(sideName(d, top.market, top.side))} with ${top.tix}% of the tickets${top.rlm ? ', and the line moved toward it against a lopsided public' : ''}.</div>${tierLine(r.league, top)}</div>`
-      : `<div class="dim" style="font-size:13px;margin-top:10px">No read. Tickets and money agree${(d.sig ?? []).length ? '' : ''}.</div>`}
+        <div style="font-size:13.5px">${top.money}% of the money on ${esc(sideName(d, top.market, top.side))} with ${top.tix}% of the tickets${top.rlm ? ', and the line moved toward it against a lopsided public' : ''}.</div>
+        ${early ? `<div style="font-size:12.5px;margin-top:6px;padding:6px 8px;border-radius:8px;background:rgba(0,0,0,.18)"><b>EARLY READ, NOT A PLAY YET.</b> Only ${nb.toLocaleString()} bets so far. This kind of read earned its record on games with ${JUICE_MIN.play.toLocaleString()}+ bets, and a split this early can flip before the start.</div>` : tierLine(r.league, top)}</div>`
+      : thin && sig.length ? `<div class="dim" style="font-size:13px;margin-top:10px">No read yet: only ${nb.toLocaleString()} bets so far, too few to trust the split. A read shows at ${JUICE_MIN.read.toLocaleString()} bets and counts as a play at ${JUICE_MIN.play.toLocaleString()}. Most betting comes in the last day before the game.</div>`
+      : `<div class="dim" style="font-size:13px;margin-top:10px">No read. Tickets and money agree.</div>`}
     </div>`;
   }
 
   function draw() {
     const wk = weekStart();
     let list = rows.filter((r) => st.show === 'pre' ? r.status === 'scheduled' : st.show === 'live' ? r.status === 'inprogress' : r.status === 'complete' && new Date(r.start_time) >= wk);
-    if (st.cat === 'read') list = list.filter((r) => (r.data.sig ?? []).length);
+    if (st.cat === 'read') list = list.filter((r) => (r.data.sig ?? []).length && (r.num_bets ?? 0) >= JUICE_MIN.read);
     if (st.cat === 'rlm') list = list.filter((r) => (r.data.sig ?? []).some((s) => s.rlm));
     if (st.cat === 'lop') list = list.filter((r) => ['sp', 'tot'].some((k) => Math.max(r.data.mk?.[k]?.a?.t ?? 0, r.data.mk?.[k]?.h?.t ?? 0) >= 70));
     if (st.cat === 'flip') list = list.filter((r) => (r.data.flipLog ?? []).length);
@@ -137,12 +140,14 @@ export async function render(el) {
     const strong = record(tops.filter((b) => b.gap >= 25)), rlm = record(tops.filter((b) => b.rlm));
     const lgRec = record(tops.filter((b) => b.league === st.lg));
     const recTxt = (r) => r.w + r.l ? `${r.w}–${r.l}${r.p ? '–' + r.p : ''}` : '—';
-    const loud = rows.filter((r) => r.status === 'scheduled' && (r.data.sig ?? []).length).map((r) => ({ r, s: r.data.sig[0] })).sort((a, b) => b.s.conf - a.s.conf).slice(0, 6);
+    const ready = (r) => r.status === 'scheduled' && (r.data.sig ?? []).length && (r.num_bets ?? 0) >= JUICE_MIN.play;
+    const waiting = allRows.filter((r) => r.status === 'scheduled' && (r.data.sig ?? []).length && (r.num_bets ?? 0) < JUICE_MIN.play).length;
+    const loud = rows.filter(ready).map((r) => ({ r, s: r.data.sig[0] })).sort((a, b) => b.s.conf - a.s.conf).slice(0, 6);
 
 
     // plays: upcoming reads, any sport, whose kind of read has a winning graded record; elite first
-    const plays = allRows.filter((r) => r.status === 'scheduled' && (r.data.sig ?? []).length).map((r) => ({ r, s: r.data.sig[0], x: tierFor(r.league, r.data.sig[0].market) })).filter((o) => o.x.t === 'elite' || o.x.t === 'plus').sort((a, b) => (b.x.t === 'elite') - (a.x.t === 'elite') || b.s.conf - a.s.conf);
-    const avoid = allRows.filter((r) => r.status === 'scheduled' && (r.data.sig ?? []).length && tierFor(r.league, r.data.sig[0].market).t === 'cold').length;
+    const plays = allRows.filter(ready).map((r) => ({ r, s: r.data.sig[0], x: tierFor(r.league, r.data.sig[0].market) })).filter((o) => o.x.t === 'elite' || o.x.t === 'plus').sort((a, b) => (b.x.t === 'elite') - (a.x.t === 'elite') || b.s.conf - a.s.conf);
+    const avoid = allRows.filter((r) => ready(r) && tierFor(r.league, r.data.sig[0].market).t === 'cold').length;
     const trRow = (lg, mk, sub, label) => { const list = tops.filter((b) => b.league === lg && (!mk || b.market === mk) && (!sub || subOf(b) === sub)), x = record(list), n = x.w + x.l; if (!n && sub) return ''; if (!n) return ''; const [lo, hi] = wilson(x.w, n), t = tierFor(lg, mk, sub).t, key = `${lg}|${mk}`;
       const open = st.open.has(key), name = sub ? `<span style="padding-left:20px" class="dim">${label}</span>` : `${mk ? `<span data-tr="${key}" style="cursor:pointer" title="Show dog/fav or over/under">${open ? '▾' : '▸'} ` : ''}${LGS.find((q) => q[0] === lg)[1]}${mk ? ' · ' + MK[mk].toLowerCase() : ' · all reads'}${mk ? '</span>' : ''}`;
       return `<tr${sub ? ' style="background:var(--surface2)"' : ''}><td>${name}</td><td class="r num">${x.w}–${x.l}${x.p ? '–' + x.p : ''}</td><td class="r num">${pct(x.pct, 1)}</td><td class="r num dim">${pct(lo, 0)}–${pct(hi, 0)}</td><td class="r num">${x.u >= 0 ? '+' : ''}${x.u.toFixed(1)}u</td><td class="r" style="color:${TIER[t][1]}">${n >= 20 ? TIER[t][0].split(',')[0].split(' ')[0] : 'Early'}</td></tr>`; };
@@ -153,7 +158,7 @@ export async function render(el) {
         <div class="row" style="justify-content:space-between;margin-top:4px"><b class="disp" style="font-size:20px">${esc(sideName(r.data, s.market, s.side))} ${lineTxt(s.market, s.market === 'ml' ? s.odds : s.line, s.side)}</b><span class="chip gold">${s.conf}</span></div>
         <div class="muted" style="font-size:12.5px">${MK[s.market]} · ${s.money}% money / ${s.tix}% tickets${s.rlm ? ' · moved' : ''}</div>
         <div style="font-size:12px;margin-top:6px;color:${TIER[x.t][1]}"><b>${TIER[x.t][0]}</b> · ${esc(x.scope)} ${x.rec.w}–${x.rec.l} (${pct(x.rec.pct, 0)})</div></div>`).join('')}</div>` : '<div class="card dim">No upcoming read belongs to a kind of read with a winning record right now.</div>'}
-      <p class="stamp">${avoid ? `${avoid} upcoming read${avoid > 1 ? 's are' : ' is'} in a kind of read that has been losing (marked COLD on its card). ` : ''}Each kind of read is judged on its own record. Elite = 58%+ over 30+ graded reads and profitable. Profitable = above ${pct(BE, 1)} over 20+. Cold = below 47.6% over 20+. Everything else is still building. The range column is the 95% margin: a record over a small sample can look better than it is, so the low end of that range is the honest number.</p>
+      <p class="stamp">${waiting ? `${waiting} more upcoming read${waiting > 1 ? 's are' : ' is'} left out because the game has fewer than ${JUICE_MIN.play.toLocaleString()} bets so far; they show up here once the betting fills in. ` : ''}${avoid ? `${avoid} upcoming read${avoid > 1 ? 's are' : ' is'} in a kind of read that has been losing (marked COLD on its card). ` : ''}Each kind of read is judged on its own record. Elite = 58%+ over 30+ graded reads and profitable. Profitable = above ${pct(BE, 1)} over 20+. Cold = below 47.6% over 20+. Everything else is still building. The range column is the 95% margin: a record over a small sample can look better than it is, so the low end of that range is the honest number.</p>
       <div class="card" style="padding:4px 12px;margin-top:8px"><table class="t"><tr><th>Kind of read (graded gold reads; tap ▸ to split)</th><th class="r">Record</th><th class="r">Win %</th><th class="r">95% range</th><th class="r">Units</th><th class="r">Status</th></tr>${trackRows}</table></div></div>`;
 
     el.innerHTML = `
@@ -163,6 +168,7 @@ export async function render(el) {
       <li><b>Tickets</b> (gray) is the share of bets, <b>money</b> (green) is the share of dollars. Bigger bettors move the money number.</li>
       <li>A <b>read</b> is the side with money at least 15 points above its tickets, or a line that moved toward a side while 65%+ of tickets were on the other one. The gold box is the strongest read in the game; the gold-edged box is the market with the widest split.</li>
       <li><b>Conf</b> is how wide the split is. <b>Market chance</b> is the book’s own no-vig probability, not a model. Moneylines only count between −200 and +250, because favorite money is inflated by bet size.</li>
+      <li><b>Bet count matters.</b> Under ${JUICE_MIN.read.toLocaleString()} bets there is no read. From ${JUICE_MIN.read.toLocaleString()} to ${JUICE_MIN.play.toLocaleString()} the read is marked early and kept out of Plays and Today’s best bets, because the record was earned on games with ${JUICE_MIN.play.toLocaleString()}+ bets.</li>
       <li>The record below grades every gold read at its last pregame number. At −110 you need ${pct(BE, 1)} to break even.</li></ol>`, 'juice')}
     <div class="grid g4" style="margin-bottom:14px">
       <div class="card stat"><div class="k">Gold reads, all sports</div><div class="v num">${recTxt(all)}</div><div class="s">${pct(all.pct, 1)} · ${all.u >= 0 ? '+' : ''}${all.u.toFixed(1)}u · break-even ${pct(BE, 1)}</div></div>
