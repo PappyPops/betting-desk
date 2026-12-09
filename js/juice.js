@@ -1,4 +1,4 @@
-import { api, esc, seg, onSeg, store, pct, odds, line, fmtTime, fmtDay, howTo, wireHow, footNote, clearCache, ago, decOdds } from './core.js?v=202612072308';
+import { api, apiAll, esc, seg, onSeg, store, pct, odds, line, fmtTime, fmtDay, howTo, wireHow, footNote, clearCache, ago, decOdds } from './core.js?v=202612091457';
 
 const LGS = [['nfl', 'NFL'], ['cfb', 'College'], ['nba', 'NBA']];
 const MK = { sp: 'Spread', tot: 'Total', ml: 'Moneyline' };
@@ -28,16 +28,25 @@ function grade(b, g) {
 }
 function units(r, o) { if (r === 'W') return o ? decOdds(o) - 1 : 100 / 110; if (r === 'L') return -1; return 0; }
 
+// Start of the current betting week: the most recent Thursday at midnight, local time (a Monday night game belongs to the week before).
+function weekStart(now = new Date()) {
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  d.setDate(d.getDate() - ((d.getDay() - 4 + 7) % 7));
+  return d;
+}
+
 export async function render(el) {
   const st = { lg: store.get('juice:lg', 'nfl'), show: store.get('juice:show', 'pre'), sort: store.get('juice:sort', 'time'), cat: 'all', open: new Set(store.get('juice:open', [])) };
   let rows = [], allRows = [], TOPS = [], bets = [], finals = new Map(), at = null, counts = {};
 
   async function load(quiet = false) {
     if (!quiet) el.innerHTML = '<div class="loading">Reading the splits…</div>';
-    const since = new Date(Date.now() - 2 * 86400e3).toISOString();
+    // Upcoming/Live look back 2 days; Final shows this betting week (Thursday through Wednesday) and clears when a new week starts.
+    const since = new Date(Math.min(Date.now() - 2 * 86400e3, weekStart().getTime())).toISOString();
     const [latest, allBets, meta] = await Promise.all([
       api(`splits_latest?select=*&start_time=gte.${encodeURIComponent(since)}&order=start_time.asc`, { ttl: 60_000 }),
-      api('juice_bets?select=*&locked=eq.true&order=start_time.desc&limit=3000', { ttl: 120_000 }),
+      // every locked read from every week, paged so the record never drops old weeks
+      apiAll('juice_bets?select=*&locked=eq.true&order=start_time.desc', { ttl: 120_000 }),
       api('blobs?key=eq.action:splits&select=data', { ttl: 60_000 }),
     ]);
     at = meta[0]?.data?.at ? new Date(meta[0].data.at) : null;
@@ -113,7 +122,8 @@ export async function render(el) {
   }
 
   function draw() {
-    let list = rows.filter((r) => st.show === 'pre' ? r.status === 'scheduled' : st.show === 'live' ? r.status === 'inprogress' : r.status === 'complete');
+    const wk = weekStart();
+    let list = rows.filter((r) => st.show === 'pre' ? r.status === 'scheduled' : st.show === 'live' ? r.status === 'inprogress' : r.status === 'complete' && new Date(r.start_time) >= wk);
     if (st.cat === 'read') list = list.filter((r) => (r.data.sig ?? []).length);
     if (st.cat === 'rlm') list = list.filter((r) => (r.data.sig ?? []).some((s) => s.rlm));
     if (st.cat === 'lop') list = list.filter((r) => ['sp', 'tot'].some((k) => Math.max(r.data.mk?.[k]?.a?.t ?? 0, r.data.mk?.[k]?.h?.t ?? 0) >= 70));
@@ -171,6 +181,7 @@ export async function render(el) {
       ${seg('cat', [['all', 'All'], ['read', 'Has a read'], ['lop', 'Lopsided'], ['rlm', 'Moved'], ['flip', 'Flipped']], st.cat)}
       ${seg('sort', [['time', 'By time'], ['bets', 'Most bets'], ['juice', 'Most juice']], st.sort)}
     </div>
+    ${st.show === 'fin' ? `<p class="stamp">This week's finished games (since ${esc(fmtDay(wk.toISOString()))}). They clear out when the new week starts Thursday. The record at the top counts every graded read from every week since Nov 16.</p>` : ''}
     <div class="grid g2">${list.map(card).join('') || '<div class="empty">Nothing here right now.</div>'}</div>
     ${footNote('Ticket and money percentages: Action Network’s public consensus board (DraftKings, FanDuel, BetMGM, Caesars, BetRivers and others), checked every 10 minutes. Openers: Action Network’s opening line. Juice keeps every reading and flags when the public side flips.')}`;
 
