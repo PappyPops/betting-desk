@@ -1,6 +1,7 @@
 // Betting Desk data sync. Pulls public ESPN scoreboards (DraftKings lines, scores, TV) into the games table
 // and records every line change in line_snaps. Runs on pg_cron every 5 minutes (see supabase/cron.sql).
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { scheduleQueries, seasonWeek, staleIds } from './plan.ts';
 
 const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
 const H = { 'User-Agent': 'BettingDesk/1.0 (personal research)', 'Accept': 'application/json' };
@@ -74,7 +75,7 @@ function norm(lg: string, e: any) {
   for (const b of comp.broadcasts ?? []) for (const n of b.names ?? []) if (!bc.includes(n)) bc.push(n);
   for (const g of comp.geoBroadcasts ?? []) { const n = g.media?.shortName; if (n && !bc.includes(n)) bc.push(n); }
   return {
-    id: String(e.id), lg, season: e.season?.year ?? null, stype: e.season?.type ?? null, week: e.week?.number ?? null,
+    id: String(e.id), lg, season: e.season?.year ?? null, stype: e.season?.type ?? null, week: seasonWeek(lg, e.season?.type ?? null, e.week?.number ?? null),
     start: e.date, tbd: !!st.isTBDFlex || comp.timeValid === false,
     state: st.type?.state ?? 'pre', detail: st.type?.shortDetail ?? '', period: st.period ?? null, clock: st.displayClock ?? null,
     completed: !!st.type?.completed,
@@ -182,9 +183,14 @@ Deno.serve(async (req) => {
     for (const off of [-1, 0, 1, 2]) all.push(...(await pull('nba', `?dates=${etDate(off)}`)).ev);
   } else if (mode === 'schedule') {
     const lg = u.searchParams.get('lg') ?? 'nfl';
-    const weeks = lg === 'nfl' ? 18 : 16;
-    const grp = lg === 'cfb' ? '&groups=80&limit=400' : '';
-    for (let w = 1; w <= weeks; w++) all.push(...(await pull(lg, `?week=${w}&seasontype=2${grp}`)).ev);
+    for (const q of scheduleQueries(lg)) all.push(...(await pull(lg, q)).ev);
+    // drop "TBD at TBD" placeholders ESPN has since replaced with the real game
+    const season = Math.max(0, ...all.map((g) => g.season ?? 0));
+    if (season) {
+      const { data: pre } = await sb.from('games').select('id,state,home,away').eq('league', lg).eq('season', season).eq('state', 'pre');
+      const gone = staleIds(pre ?? [], new Set(all.map((g) => String(g.id))));
+      if (gone.length) { const { error } = await sb.from('games').delete().in('id', gone); out.removed = error ? `error: ${error.message}` : gone.length; }
+    }
   } else if (mode === 'cbb') {
     // college basketball runs on its own schedule (150+ games on a busy day)
     for (const off of [-1, 0, 1, 2]) all.push(...(await pull('cbb', `?dates=${etDate(off)}${CBB}`)).ev);

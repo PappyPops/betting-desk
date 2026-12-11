@@ -21,6 +21,7 @@ GAMES = [
     game('401870001', ('BUF', 'Bills'), ('CLE', 'Browns'), '2026-12-07T21:00:00Z', 'post', 0, 0, week=14),
 ]
 GAMES[-1]['data']['completed'] = False; GAMES[-1]['completed'] = False  # postponed
+GAMES.append(game('401999001', ('TBD', 'TBD'), ('TBD', 'TBD'), '2100-01-10T18:00:00Z', week=19))  # Wild Card placeholder
 SHEET_INJ = [{'name': 'Omarr Norman-Lott', 'team': 'KC', 'status': 'Questionable'}, {'name': 'L\'Jarius Sneed', 'team': 'KC', 'status': 'Injured Reserve'},
              {'name': 'Gone Guy', 'team': 'CIN', 'status': 'Injured Reserve'}]
 BOOTH = [
@@ -69,7 +70,7 @@ def run(espn_ok):
         pg.route('**/*', handle)
         pg.add_init_script("localStorage.setItem('bd:eye:past','true');localStorage.setItem('bd:eye:lg','\"nfl\"')")
         pg.goto('https://x.test/index.html#eye', wait_until='domcontentloaded'); pg.wait_for_timeout(2000)
-        out = {'errors': errs}
+        out = {'errors': errs, 'page': pg.inner_text('body')}
         out['standings'] = pg.inner_text('[data-booth-standings]') if pg.query_selector('[data-booth-standings]') else ''
         pg.click('tr[data-gid="401873119"]'); pg.wait_for_timeout(1200)
         out['a'] = pg.inner_text('tr.booth[data-for="401873119"]') if pg.query_selector('tr.booth[data-for="401873119"]') else ''
@@ -103,6 +104,7 @@ check(re.search(r"hasn['’]t taped this one yet", o['b']), f"no-segment message
 check('Postponed' in o['d'] and '✓' not in o['d'] and '✗' not in o['d'] and 'push' not in o['d'], f"postponed game: {o['d']!r}")
 check(not re.search(r'Lincoln Hoyt\D*1\s*[–-]\s*0\s*[–-]\s*1', o['standings']), f"postponed game must not count as a push: {o['standings']!r}")
 check('CIN 21–17' in o['a'], 'Coach pick shown winner-first')
+check('Wild Card' in o['page'] and 'Week 19' not in o['page'], 'playoff week named Wild Card, not Week 19')
 check(not o['a_after'], 'opening another game closes the first panel')
 check('✓' in o['c'] and '✗' in o['c'], f"graded picks on a final: {o['c']!r}")
 check('Since taping' in o['a_reopen'], f"strip on reopen: {o['a_reopen'][:120]!r}")

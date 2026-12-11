@@ -1,5 +1,5 @@
-import { api, apiAll, games, fmtTime, fmtDay, dayKey, esc, logo, seg, onSeg, store, tzPref, TZS, howTo, wireHow, footNote, clearCache } from './core.js?v=202612111207';
-import { HOYT, LAYNE, gradePick, standings, injuryDiff, pickLine } from './booth.js?v=202612111207';
+import { api, apiAll, games, fmtTime, fmtDay, dayKey, esc, logo, seg, onSeg, store, tzPref, TZS, howTo, wireHow, footNote, clearCache } from './core.js?v=202612111217';
+import { HOYT, LAYNE, gradePick, standings, injuryDiff, pickLine } from './booth.js?v=202612111217';
 
 const NET_ORDER = ['CBS', 'Fox', 'NBC', 'ABC', 'ESPN', 'ESPN2', 'ESPNU', 'ESPN+', 'Prime Video', 'Netflix', 'NFL Net', 'Peacock', 'Disney+', 'FS1', 'CBSSN', 'BTN', 'SEC Network', 'SECN+', 'ACC Network', 'ACCNX', 'CW', 'TNT', 'USA Net'];
 
@@ -10,6 +10,14 @@ function gcal(g) {
   const text = `${d.away.short || d.away.abbr} at ${d.home.short || d.home.abbr}`;
   const det = `On ${(d.bcast || []).join(', ') || 'TBD'}`;
   return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(text)}&dates=${f(s)}/${f(e)}&details=${encodeURIComponent(det)}&location=${encodeURIComponent(d.venue || '')}`;
+}
+
+// Postseason weeks are stored after the regular season (sync/plan.ts): NFL 19-23, college 17.
+const NFL_POST = { 19: 'Wild Card', 20: 'Divisional Round', 21: 'Conference Championships', 22: 'Super Bowl', 23: 'Super Bowl' };
+function weekName(lg, wk) {
+  if (lg === 'nfl' && NFL_POST[wk]) return NFL_POST[wk];
+  if (lg === 'cfb' && wk >= 17) return 'Bowls & Playoff';
+  return `Week ${wk}`;
 }
 
 export async function render(el) {
@@ -137,7 +145,7 @@ export async function render(el) {
               ${g.state === 'pre' && !d.tbd ? `<a href="${gcal(g)}" target="_blank" rel="noopener" style="font-size:12px">+ Calendar</a>` : ''}
               <div style="font-size:12px;margin-top:2px" class="${booth.has(String(g.id)) ? 'gold' : 'dim'}">${open ? '▾' : '▸'} The Booth</div></td></tr>${open ? `<tr class="booth" data-for="${esc(String(g.id))}"><td colspan="4">${boothHtml(g)}</td></tr>` : ''}`;
       }).join('');
-      return `<div class="sec"><h2>${st.lg === 'nfl' ? 'Week' : 'Week'} ${wk}</h2><p class="sub">${esc(fmtDay(first, { tz: st.tz }))} – ${esc(fmtDay(last, { tz: st.tz }))} · ${list.length} game${list.length === 1 ? '' : 's'} on your services</p>
+      return `<div class="sec"><h2>${esc(weekName(st.lg, wk))}</h2><p class="sub">${esc(fmtDay(first, { tz: st.tz }))} – ${esc(fmtDay(last, { tz: st.tz }))} · ${list.length} game${list.length === 1 ? '' : 's'} on your services</p>
         <div class="card" style="padding:4px 12px"><table class="t">${rows}</table></div></div>`;
     }).join('');
 
