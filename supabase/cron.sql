@@ -19,3 +19,5 @@ select cron.schedule('nfl-whistle', '* 0-6,16-23 * * *', $$select public.call_fn
 select cron.schedule('lotto-scratch', '23 */6 * * *', $$select public.call_fn('lotto', 150000)$$);
 
 select cron.schedule('picks-more', '43 */2 * * *', $$select public.call_fn('picks2', 150000)$$);
+-- The Booth: fact sheets each morning (14:30 UTC), an hour before the booth writer runs.
+select cron.schedule('boothsheet', '30 14 * * *', $$select public.call_fn('boothsheet', 150000)$$);

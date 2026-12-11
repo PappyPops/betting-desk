@@ -1,0 +1,97 @@
+// The Booth fact sheet: turns one ESPN game summary plus the desk's own reads into the facts Lincoln Hoyt and
+// Coach Layne may quote. Pure (no Deno or network), so Node tests import it. Missing sections are left out,
+// never filled with nulls, so the writer can't mistake "no data" for a number.
+
+export const JUICE_PLAY = 2500; // same bar as JUICE_MIN.play in js/core.js
+
+// Venues with a fixed roof (by name fragment). A retractable roof counts: the forecast doesn't decide play there.
+const INDOOR = ['superdome', 'mercedes-benz stadium', 'state farm stadium', 'at&t stadium', 'ford field', 'lucas oil', 'allegiant',
+  'nrg stadium', 'u.s. bank', 'sofi stadium', 'alamodome', 'caesars', 'dome', 'fieldhouse'];
+export const isIndoor = (venue: any) => venue?.indoor === true || INDOOR.some((k) => String(venue?.fullName ?? '').toLowerCase().includes(k));
+
+// A game the booth covers today: every NFL game, college when either team is ranked; pregame, starting within 24 hours
+// (dry runs may look further ahead).
+export function covered(game: any, now: number, hours = 24): boolean {
+  if (game?.state !== 'pre') return false;
+  const dt = Date.parse(game.start_time) - now;
+  if (!(dt > 0 && dt <= hours * 3600e3)) return false;
+  if (game.league === 'nfl') return true;
+  return game.league === 'cfb' && !!(game.data?.home?.rank || game.data?.away?.rank);
+}
+
+export function espnWeather(summary: any) {
+  const w = summary?.gameInfo?.weather;
+  if (!w || w.temperature === undefined) return undefined;
+  return { temp_f: Number(w.temperature), gust_mph: w.gust !== undefined ? Number(w.gust) : undefined, precip_pct: w.precipitation !== undefined ? Number(w.precipitation) : undefined };
+}
+
+const put = (o: any, k: string, v: any) => { if (v !== undefined && v !== null && !(Array.isArray(v) && !v.length) && !(typeof v === 'object' && !Array.isArray(v) && !Object.keys(v).length)) o[k] = v; };
+
+export function buildSheet(summary: any, game: any, extras: any = {}) {
+  const comp = summary?.header?.competitions?.[0] ?? {};
+  const side = (ha: string) => comp.competitors?.find((c: any) => c.homeAway === ha);
+  const team = (ha: string) => {
+    const c = side(ha), t: any = { abbr: c?.team?.abbreviation ?? game[ha === 'home' ? 'home' : 'away'], name: c?.team?.displayName };
+    put(t, 'record', c?.record?.find((r: any) => r.type === 'total')?.summary);
+    put(t, 'rank', c?.rank ?? c?.curatedRank?.current);
+    return t;
+  };
+  const s: any = { league: game.league, kickoff: game.start_time, teams: { away: team('away'), home: team('home') } };
+  // a headline is about this game when it names a team's nickname, its full place name, or its abbreviation
+  const names = [s.teams.away, s.teams.home].flatMap((t: any) => { const w = String(t.name ?? '').split(' ').filter(Boolean); return [w.at(-1), w.slice(0, -1).join(' '), t.abbr]; }).filter((w) => w && w.length > 2);
+  const about = (h: string) => names.some((n: string) => new RegExp(`\\b${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(h));
+
+  const v = summary?.gameInfo?.venue;
+  if (v) { const vn: any = { name: v.fullName }; put(vn, 'city', [v.address?.city, v.address?.state].filter(Boolean).join(', ')); if (comp.neutralSite) vn.neutral = true; s.venue = vn; }
+  const w = isIndoor(v) ? 'indoor' : espnWeather(summary) ?? extras.weather;
+  put(s, 'weather', w);
+  if (game.spread_home !== null && game.spread_home !== undefined || game.total !== null && game.total !== undefined) s.line = { spread_home: game.spread_home ?? null, total: game.total ?? null };
+
+  put(s, 'injuries', (summary?.injuries ?? []).flatMap((t: any) => (t.injuries ?? []).map((x: any) => {
+    const o: any = { name: x.athlete?.displayName, team: t.team?.abbreviation, status: x.status };
+    put(o, 'pos', x.athlete?.position?.abbreviation); put(o, 'injury', x.details?.type);
+    return o;
+  })).filter((x: any) => x.name && x.status));
+
+  const l5: any = {};
+  for (const t of summary?.lastFiveGames ?? []) {
+    const ab = t.team?.abbreviation, ha = ab === s.teams.home.abbr ? 'home' : ab === s.teams.away.abbr ? 'away' : null;
+    if (!ha) continue;
+    // score from this team's side: its points first
+    put(l5, ha, (t.events ?? []).map((e: any) => {
+      const home = String(e.homeTeamId) === String(t.team?.id), us = home ? e.homeTeamScore : e.awayTeamScore, them = home ? e.awayTeamScore : e.homeTeamScore;
+      return { opp: `${e.atVs ?? ''} ${e.opponent?.abbreviation ?? ''}`.trim(), result: e.gameResult, score: us !== undefined && them !== undefined ? `${us}-${them}` : e.score };
+    }));
+  }
+  put(s, 'lastFive', l5);
+
+  put(s, 'leaders', (summary?.leaders ?? []).flatMap((t: any) => (t.leaders ?? []).map((c: any) => {
+    const x = c.leaders?.[0]; if (!x) return null;
+    return { team: t.team?.abbreviation, cat: c.displayName, name: x.athlete?.displayName, pos: x.athlete?.position?.abbreviation, value: x.displayValue };
+  })).filter(Boolean));
+
+  const st: any = {};
+  if (game.state === 'pre') for (const t of summary?.boxscore?.teams ?? []) {
+    const o: any = {}; for (const x of t.statistics ?? []) if (x.label && x.displayValue !== undefined) o[x.label] = x.displayValue;
+    put(st, t.homeAway, o);
+  }
+  put(s, 'stats', st);
+
+  const p = summary?.predictor;
+  if (p?.homeTeam?.gameProjection && p?.awayTeam?.gameProjection) s.espnWinPct = { away: Number(p.awayTeam.gameProjection), home: Number(p.homeTeam.gameProjection) };
+
+  put(s, 'news', (summary?.news?.articles ?? []).map((a: any) => a.headline).filter((h: string) => h && about(h)).slice(0, 5));
+
+  const desk: any = {};
+  const j = extras.juice;
+  if (j && Number(j.num_bets) >= JUICE_PLAY) {
+    const r: any = { market: { sp: 'spread', tot: 'total', ml: 'moneyline' }[j.market as string] ?? j.market, side: j.side === 'a' ? (j.market === 'tot' ? 'over' : s.teams.away.abbr) : (j.market === 'tot' ? 'under' : s.teams.home.abbr) };
+    if (j.market === 'ml') put(r, 'odds', j.odds); else put(r, 'line', j.line);
+    Object.assign(r, { money_pct: j.money, tickets_pct: j.tix, bets: j.num_bets }); if (j.rlm) r.moved = true;
+    desk.juice = r;
+  }
+  put(desk, 'slant', extras.slant); put(desk, 'td', extras.td);
+  put(s, 'desk', desk);
+  put(s, 'standings', extras.standings);
+  return s;
+}
