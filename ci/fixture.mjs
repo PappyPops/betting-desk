@@ -6,4 +6,4 @@ const r = await fetch(`https://site.api.espn.com/apis/site/v2/sports/football/${
 const j = await r.json();
 // drop the bulky parts the booth never reads
 for (const k of ['plays', 'drives', 'scoringPlays', 'winprobability', 'videos', 'standings', 'broadcasts', 'ticketsInfo', 'meta']) delete j[k];
-console.log('FIXTURE_START'); console.log(JSON.stringify(j)); console.log('FIXTURE_END');
+console.log('FIXTURE_START'); const s = Buffer.from(JSON.stringify(j)).toString('base64'); for (let i = 0; i < s.length; i += 2000) console.log('FX ' + s.slice(i, i + 2000)); console.log('FIXTURE_END');
