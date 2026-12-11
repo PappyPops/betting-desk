@@ -1,0 +1,16 @@
+name: ESPN fixture
+on:
+  workflow_dispatch:
+    inputs:
+      league: { required: true, default: nfl }
+      event: { required: true }
+jobs:
+  print:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 1 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node ci/fixture.mjs "${{ inputs.league }}" "${{ inputs.event }}"
