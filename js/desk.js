@@ -1,7 +1,8 @@
-import { games, api, esc, logo, line, sgn, odds, pct, fmtTime, fmtDay, footNote, lastSync, ago, clearCache, howTo, wireHow, store, SB_URL, SB_KEY } from './core.js?v=202612111217';
-import { bestBets, gradeFinal, whyLines } from './bets.js?v=202612111217';
-import { trackBtn } from './mybets.js?v=202612111217';
-import { NEWS } from './news.js?v=202612111217';
+import { games, api, esc, logo, line, sgn, odds, pct, fmtTime, fmtDay, footNote, lastSync, ago, clearCache, howTo, wireHow, store, SB_URL, SB_KEY } from './core.js?v=202612111451';
+import { potdCandidate } from './potd.js?v=202612111451';
+import { bestBets, gradeFinal, whyLines } from './bets.js?v=202612111451';
+import { trackBtn } from './mybets.js?v=202612111451';
+import { NEWS } from './news.js?v=202612111451';
 
 const LG = { nfl: 'NFL', cfb: 'College', nba: 'NBA' };
 
@@ -76,8 +77,8 @@ function betLabel(b, g) {
 }
 async function fillBets(box) {
   const [{ bets, sources }, logged, potdRows] = await Promise.all([bestBets(), api('best_bets?select=*&order=start_time.desc&limit=2000', { ttl: 120_000 }), api('potd?select=*&order=day.desc&limit=400', { ttl: 120_000 }).catch(() => [])]);
-  // today's Pick of the Day candidate: the strongest best-tier straight bet starting in the next 30 hours
-  const cand = bets.filter((b) => b.tier === 'best' && b.market !== 'teaser' && new Date(b.g.start_time).getTime() - Date.now() < 30 * 3600e3 && new Date(b.g.start_time).getTime() > Date.now()).sort((a, b) => b.score - a.score)[0] ?? null;
+  // today's Pick of the Day candidate (js/potd.js): never a game that was already a Pick of the Day
+  const cand = potdCandidate(bets, Date.now(), new Set(potdRows.map((p) => String(p.espn_id))));
   // log the list so it can be graded (lines are re-read on the server; started games are frozen)
   fetch(`${SB_URL}/functions/v1/logbets`, { method: 'POST', headers: { 'content-type': 'application/json', apikey: SB_KEY },
     body: JSON.stringify({ complete: true, potd: cand ? { espn_id: cand.gid, market: cand.market, side: cand.side, why: whyLines(cand).join('\n') } : undefined, bets: bets.map((b) => ({ espn_id: b.gid, market: b.market, side: b.side, score: b.score.toFixed(4), tier: b.tier, sources: b.srcs.map((x) => x.short).join(', ') })) }) }).catch(() => {});

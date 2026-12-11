@@ -1,8 +1,8 @@
 // Slant: NFL player props before kickoff, ranked by expected value at −110, with every pick graded after the game.
-import { api, games, esc, fmtTime, fmtDay, pct, sgn, seg, onSeg, store, howTo, wireHow, footNote, clearCache } from './core.js?v=202612111217';
-import { STATS, TYPE_GROUP, propData, project, probOver, boxVal, calibrate } from './propmodel.js?v=202612111217';
-import { trackBtn } from './mybets.js?v=202612111217';
-import { renderNba } from './slantnba.js?v=202612111217';
+import { api, games, esc, fmtTime, fmtDay, pct, sgn, seg, onSeg, store, howTo, wireHow, footNote, clearCache } from './core.js?v=202612111451';
+import { STATS, TYPE_GROUP, propData, project, probOver, boxVal, calibrate } from './propmodel.js?v=202612111451';
+import { trackBtn } from './mybets.js?v=202612111451';
+import { renderNba } from './slantnba.js?v=202612111451';
 
 const PAY = 100 / 110;
 export const MIN_EV = 0.06; // a pick needs 6%+ expected value at −110 (about 55.5% to win)

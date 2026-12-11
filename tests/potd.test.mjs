@@ -1,0 +1,20 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { potdCandidate } from '../js/potd.js';
+
+const NOW = Date.parse('2026-12-10T15:00:00Z');
+const bet = (gid, score, o = {}) => ({ gid, score, tier: 'best', market: 'sp', side: 'home', g: { start_time: '2026-12-11T01:15:00Z' }, ...o });
+
+test('picks the strongest best-tier straight bet starting within 30 hours', () => {
+  assert.equal(potdCandidate([bet('a', 1), bet('b', 3), bet('c', 2)], NOW, new Set()).gid, 'b');
+});
+test('skips a game that was already a Pick of the Day and takes the next best', () => {
+  assert.equal(potdCandidate([bet('a', 1), bet('b', 3)], NOW, new Set(['b'])).gid, 'a');
+});
+test('no pick when the only qualifying game was already used', () => {
+  assert.equal(potdCandidate([bet('b', 3)], NOW, new Set(['b'])), null);
+});
+test('leans, teasers, started games and games over 30 hours out never qualify', () => {
+  const bets = [bet('l', 9, { tier: 'lean' }), bet('t', 9, { market: 'teaser' }), bet('s', 9, { g: { start_time: '2026-12-10T14:00:00Z' } }), bet('f', 9, { g: { start_time: '2026-12-12T00:00:00Z' } })];
+  assert.equal(potdCandidate(bets, NOW, new Set()), null);
+});

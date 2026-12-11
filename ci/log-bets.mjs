@@ -20,7 +20,11 @@ const { SB_URL, SB_KEY } = await import('../js/core.js');
 const { bestBets, whyLines } = await import('../js/bets.js');
 const { bets, sources } = await bestBets();
 const now = Date.now();
-const cand = bets.filter((b) => b.tier === 'best' && b.market !== 'teaser' && new Date(b.g.start_time).getTime() - now < 30 * 3600e3 && new Date(b.g.start_time).getTime() > now).sort((a, b) => b.score - a.score)[0] ?? null;
+// one Pick of the Day per game: skip games that already were one
+const used = await (await realFetch(`${SB_URL}/rest/v1/potd?select=espn_id`, { headers: { apikey: SB_KEY } })).json();
+if (!Array.isArray(used)) { console.error('could not read potd; not logging'); process.exit(1); }
+const { potdCandidate } = await import('../js/potd.js');
+const cand = potdCandidate(bets, now, new Set(used.map((p) => String(p.espn_id))));
 const body = {
   complete: true,
   potd: cand ? { espn_id: cand.gid, market: cand.market, side: cand.side, why: whyLines(cand).join('\n') } : undefined,
