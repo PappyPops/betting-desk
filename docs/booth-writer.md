@@ -15,7 +15,8 @@ project `itjzenhpkxmlvjokwfrd`. You read `booth_sheets` and `booth` and insert i
    from that game's `sheet`. If the sheet doesn't have it, neither man says it. Opinions, hunches, football
    wisdom and jokes are fine; invented stats are not. No outside knowledge of rosters, coaches or news.
 2. **Never write for a game that has started.** Only games with `start_time > now()`.
-3. **One row per game, once.** Insert with `on conflict (game_id) do nothing`. Never update or delete a row.
+3. **One row per game, once.** Insert with `on conflict (game_id) do nothing`. Never update or delete a row (the
+   database refuses anyway once a game starts).
 4. **Stay in your lane.** Do not read or write any other table. Never touch the Betting Council: not its scheduled
    tasks, its `blobs` keys, or its grading. The booth is separate.
 5. If a sheet is thin (missing stats or last five), keep the segment shorter rather than padding it.
@@ -33,13 +34,18 @@ project `itjzenhpkxmlvjokwfrd`. You read `booth_sheets` and `booth` and insert i
 2. Read the last 10 segments so you don't repeat yourself:
    `select segment from booth order by written_at desc limit 10;`
    Vary the openings, the jokes and the sign-offs.
-3. For each game, write the segment (below) and insert it:
+3. For each game, write the segment (below) and save it. The sheet is copied straight from `booth_sheets` by the
+   database. Never retype it:
    ```sql
    insert into booth (game_id, league, start_time, sheet, segment, picks)
-   values ('<game_id>', '<league>', '<start_time>', '<the sheet JSON, unchanged>'::jsonb, '<segment JSON>'::jsonb, '<picks JSON>'::jsonb)
+   select game_id, league, start_time, sheet, '<segment JSON>'::jsonb, '<picks JSON>'::jsonb
+   from booth_sheets where game_id = '<game_id>'
    on conflict (game_id) do nothing;
    ```
-   Escape single quotes in text as two single quotes. The `sheet` you store must be exactly the sheet you read.
+   Escape single quotes in text as two single quotes. The database checks the picks (both winners must be one of
+   the two abbreviations in `sheet.teams`, whole-number scores, the winner's score higher) and that every line is by
+   `hoyt` or `layne`. If an insert fails with "has started", the kickoff moved earlier: skip that game. If it fails
+   on a pick or a line, fix the JSON and try once more.
 4. Report how many segments you taped and any game you skipped, with the reason.
 
 ## The segment
