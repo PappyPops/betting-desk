@@ -48,7 +48,7 @@ Deno.serve(async (req) => {
   let stand: any;
   if (!booth.error && booth.data?.length) {
     const gids = [...new Set(booth.data.map((r: any) => String(r.game_id)))];
-    const { data: fin } = await sb.from('games').select('id,league,season,state,away,home,away_score,home_score').in('id', gids);
+    const { data: fin } = await sb.from('games').select('id,league,season,state,away,home,away_score,home_score,completed:data->completed').in('id', gids);
     const s = standings(booth.data, new Map((fin ?? []).map((g: any) => [String(g.id), g])), todo[0].season);
     const rec = (x: any) => `${x.w}-${x.l}${x.p ? '-' + x.p : ''}`;
     stand = Object.fromEntries(['all', 'nfl', 'cfb'].map((k) => [k, { hoyt: rec(s[k].hoyt), layne: rec(s[k].layne) }]));

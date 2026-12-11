@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { gradePick, pointsOff, standings, injuryDiff, HOYT, LAYNE } from '../js/booth.js';
+import { gradePick, pointsOff, standings, injuryDiff, pickLine, HOYT, LAYNE } from '../js/booth.js';
 
 const fin = (away_score, home_score, extra = {}) => ({ id: 'g1', league: 'nfl', season: 2026, state: 'post', away: 'PIT', home: 'JAX', away_score, home_score, ...extra });
 const pick = { winner: 'PIT', away: 20, home: 17 };
@@ -50,3 +50,14 @@ test('injuryDiff: newly listed and cleared', () => assert.deepEqual(
   injuryDiff([{ name: 'B', team: 'JAX', status: 'Doubtful' }], [{ name: 'C', team: 'JAX', status: 'Out' }]),
   [{ name: 'C', team: 'JAX', from: null, to: 'Out' }, { name: 'B', team: 'JAX', from: 'Doubtful', to: null }]));
 test('injuryDiff: missing lists', () => assert.deepEqual(injuryDiff(undefined, null), []));
+
+test('gradePick: a postponed game (post, not completed, 0-0) is not graded', () => {
+  assert.equal(gradePick(pick, fin(0, 0, { completed: false })), null);
+  assert.equal(gradePick(pick, fin(0, 0, { data: { completed: false } })), null);
+  assert.equal(pointsOff(pick, fin(0, 0, { completed: false })), null);
+});
+test('pickLine: winner first, scores from the winner\'s side', () => {
+  assert.equal(pickLine({ winner: 'CIN', away: 17, home: 21 }, 'KC', 'CIN'), 'CIN 21–17');
+  assert.equal(pickLine({ winner: 'KC', away: 23, home: 20 }, 'KC', 'CIN'), 'KC 23–20');
+  assert.equal(pickLine(null, 'KC', 'CIN'), '—');
+});

@@ -4,7 +4,9 @@ export const HOYT = 'Lincoln Hoyt';
 export const LAYNE = 'Coach Layne';
 const MEN = ['hoyt', 'layne'];
 
-const done = (g) => g && g.state === 'post' && g.home_score !== null && g.home_score !== undefined && g.away_score !== null && g.away_score !== undefined;
+// final and actually played: ESPN marks a postponed or cancelled game 'post' with 0-0 but not completed
+const done = (g) => g && g.state === 'post' && g.completed !== false && g.data?.completed !== false
+  && g.home_score !== null && g.home_score !== undefined && g.away_score !== null && g.away_score !== undefined;
 
 // W when the picked winner won, L when not, P on a tie; null until the game is final.
 export function gradePick(pick, game) {
@@ -18,6 +20,13 @@ export function gradePick(pick, game) {
 export function pointsOff(pick, game) {
   if (!pick || !done(game)) return null;
   return Math.abs(Number(pick.away) - game.away_score) + Math.abs(Number(pick.home) - game.home_score);
+}
+
+// "CIN 21–17": the picked winner first, with its own score first.
+export function pickLine(pick, away, home) {
+  if (!pick) return '—';
+  const [w, l] = pick.winner === away ? [pick.away, pick.home] : [pick.home, pick.away];
+  return `${pick.winner} ${w}–${l}`;
 }
 
 const blank = () => ({ w: 0, l: 0, p: 0, n: 0, off: null, _off: 0 });

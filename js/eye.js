@@ -1,5 +1,5 @@
 import { api, apiAll, games, fmtTime, fmtDay, dayKey, esc, logo, seg, onSeg, store, tzPref, TZS, howTo, wireHow, footNote, clearCache } from './core.js?v=202612091512';
-import { HOYT, LAYNE, gradePick, standings, injuryDiff } from './booth.js?v=202612091512';
+import { HOYT, LAYNE, gradePick, standings, injuryDiff, pickLine } from './booth.js?v=202612091512';
 
 const NET_ORDER = ['CBS', 'Fox', 'NBC', 'ABC', 'ESPN', 'ESPN2', 'ESPNU', 'ESPN+', 'Prime Video', 'Netflix', 'NFL Net', 'Peacock', 'Disney+', 'FS1', 'CBSSN', 'BTN', 'SEC Network', 'SECN+', 'ACC Network', 'ACCNX', 'CW', 'TNT', 'USA Net'];
 
@@ -38,13 +38,12 @@ export async function render(el) {
       const rows = await apiAll('booth?select=game_id,league,start_time,written_at,segment,picks&order=start_time.asc', { ttl: 300_000 });
       booth = new Map(rows.map((r) => [String(r.game_id), r]));
       const ids = [...booth.keys()], fin = new Map();
-      for (let i = 0; i < ids.length; i += 150) for (const g of await api(`games?select=id,league,season,state,away,home,away_score,home_score&id=in.(${ids.slice(i, i + 150).join(',')})`, { ttl: 300_000 })) fin.set(String(g.id), g);
+      for (let i = 0; i < ids.length; i += 150) for (const g of await api(`games?select=id,league,season,state,away,home,away_score,home_score,completed:data->completed&id=in.(${ids.slice(i, i + 150).join(',')})`, { ttl: 300_000 })) fin.set(String(g.id), g);
       const season = Math.max(...[...fin.values()].map((g) => g.season ?? 0));
       stand = rows.length ? { s: standings(rows, fin, season), season, fin } : null;
     } catch { booth = new Map(); stand = null; }
   }
   const rec = (x) => `${x.w}–${x.l}${x.p ? '–' + x.p : ''}`;
-  const pickTxt = (p) => p ? `${esc(p.winner)} ${Math.max(p.away, p.home)}–${Math.min(p.away, p.home)}` : '—';
   function standingsHtml() {
     if (!stand) return '';
     const { s, season } = stand, man = (m) => `<tr><td><b>${MAN[m]}</b></td><td class="r num disp" style="font-size:18px">${rec(s.all[m])}</td><td class="r num">${rec(s.nfl[m])}</td><td class="r num">${rec(s.cfb[m])}</td><td class="r num dim">${s.all[m].off === null ? '—' : s.all[m].off.toFixed(1)}</td></tr>`;
@@ -56,14 +55,15 @@ export async function render(el) {
     if (!b) return `<div class="dim" style="padding:10px 4px">${g.state === 'pre' ? 'The booth hasn\u2019t taped this one yet. Segments are written the morning of the game.' : 'No booth segment for this game.'}</div>`;
     const sg = b.segment ?? {}, fin = stand?.fin.get(String(g.id)) ?? g;
     const mark = (m) => { const r = gradePick(b.picks?.[m], fin); return r === 'W' ? ' <span class="mint">✓</span>' : r === 'L' ? ' <span class="clay">✗</span>' : r === 'P' ? ' <span class="dim">push</span>' : ''; };
-    const final = g.state === 'post' ? `<div class="dim" style="font-size:13px">Final: ${esc(g.away)} ${g.data.away.score ?? ''} – ${esc(g.home)} ${g.data.home.score ?? ''}</div>` : '';
+    const final = g.state !== 'post' ? '' : g.data?.completed === false ? '<div class="dim" style="font-size:13px">Postponed. These picks don’t count.</div>'
+      : `<div class="dim" style="font-size:13px">Final: ${esc(g.away)} ${g.data.away.score ?? ''} – ${esc(g.home)} ${g.data.home.score ?? ''}</div>`;
     return `<div style="padding:8px 4px 14px">
       <div data-strip></div>
       <div class="kicker" style="color:var(--gold)">The Booth</div>
       <div class="disp" style="font-size:20px;margin:2px 0 8px">${esc(sg.headline ?? '')}</div>
       ${sg.matchup ? `<div class="card" style="background:var(--surface2);padding:10px 12px;margin-bottom:10px"><div class="kicker" style="color:var(--muted)">Key matchup</div><b>${esc(sg.matchup.title ?? '')}</b><div style="font-size:13.5px;margin-top:4px">${esc(sg.matchup.why ?? '')}</div></div>` : ''}
       ${(sg.lines ?? []).map((l) => `<p style="margin:0 0 8px;line-height:1.45"><b style="color:${l.who === 'hoyt' ? 'var(--mint)' : 'var(--gold)'}">${MAN[l.who] ?? esc(l.who)}:</b> ${esc(l.text)}</p>`).join('')}
-      <div class="row" style="gap:18px;margin-top:10px;font-size:14px"><span><b>${HOYT}</b>: ${pickTxt(b.picks?.hoyt)}${mark('hoyt')}</span><span><b>${LAYNE}</b>: ${pickTxt(b.picks?.layne)}${mark('layne')}</span></div>
+      <div class="row" style="gap:18px;margin-top:10px;font-size:14px"><span><b>${HOYT}</b>: ${esc(pickLine(b.picks?.hoyt, g.away, g.home))}${mark('hoyt')}</span><span><b>${LAYNE}</b>: ${esc(pickLine(b.picks?.layne, g.away, g.home))}${mark('layne')}</span></div>
       ${final}<div class="dim" style="font-size:11.5px;margin-top:6px">Taped ${esc(fmtDay(b.written_at, { tz: st.tz }))} ${esc(fmtTime(b.written_at, { tz: st.tz }))} from that morning's facts. Picks lock at kickoff.</div></div>`;
   }
   // "Since taping": compare the live ESPN injury report with the one the booth was written from. ESPN lists only a

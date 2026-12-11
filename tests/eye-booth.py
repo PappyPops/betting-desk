@@ -18,7 +18,9 @@ GAMES = [
     game('401873119', ('KC', 'Chiefs'), ('CIN', 'Bengals'), '2099-12-13T18:00:00Z'),
     game('401873112', ('DEN', 'Broncos'), ('NYJ', 'Jets'), '2099-12-13T18:00:00Z'),
     game('401870000', ('PIT', 'Steelers'), ('JAX', 'Jaguars'), '2026-12-07T18:00:00Z', 'post', 24, 10, week=14),
+    game('401870001', ('BUF', 'Bills'), ('CLE', 'Browns'), '2026-12-07T21:00:00Z', 'post', 0, 0, week=14),
 ]
+GAMES[-1]['data']['completed'] = False; GAMES[-1]['completed'] = False  # postponed
 SHEET_INJ = [{'name': 'Omarr Norman-Lott', 'team': 'KC', 'status': 'Questionable'}, {'name': 'L\'Jarius Sneed', 'team': 'KC', 'status': 'Injured Reserve'},
              {'name': 'Gone Guy', 'team': 'CIN', 'status': 'Injured Reserve'}]
 BOOTH = [
@@ -27,6 +29,9 @@ BOOTH = [
     {'game_id': '401870000', 'league': 'nfl', 'start_time': '2026-12-07T18:00:00Z', 'written_at': '2026-12-07T15:31:00Z',
      'sheet': {'teams': {}}, 'segment': {'headline': 'Steel city grit', 'matchup': {'title': 'A vs B', 'why': 'because'}, 'lines': [{'who': 'hoyt', 'text': 'Numbers.'}, {'who': 'layne', 'text': 'Grit.'}]},
      'picks': {'hoyt': {'winner': 'PIT', 'away': 24, 'home': 17}, 'layne': {'winner': 'JAX', 'away': 13, 'home': 20}}},
+    {'game_id': '401870001', 'league': 'nfl', 'start_time': '2026-12-07T21:00:00Z', 'written_at': '2026-12-07T15:31:00Z',
+     'sheet': {'teams': {}}, 'segment': {'headline': 'Lake effect', 'lines': []},
+     'picks': {'hoyt': {'winner': 'BUF', 'away': 20, 'home': 10}, 'layne': {'winner': 'CLE', 'away': 10, 'home': 13}}},
 ]
 def espn_summary():  # live injuries: Norman-Lott now Out; a new Questionable name (noise, not shown); Gone Guy dropped off the top-5 list (not shown)
     return {'injuries': [{'team': {'abbreviation': 'KC'}, 'injuries': [
@@ -73,6 +78,8 @@ def run(espn_ok):
         out['a_after'] = bool(pg.query_selector('tr.booth[data-for="401873119"]'))
         pg.click('tr[data-gid="401870000"]'); pg.wait_for_timeout(800)
         out['c'] = pg.inner_text('tr.booth[data-for="401870000"]') if pg.query_selector('tr.booth[data-for="401870000"]') else ''
+        pg.click('tr[data-gid="401870001"]'); pg.wait_for_timeout(800)
+        out['d'] = pg.inner_text('tr.booth[data-for="401870001"]') if pg.query_selector('tr.booth[data-for="401870001"]') else ''
         pg.set_viewport_size({'width': 390, 'height': 2200}); pg.click('tr[data-gid="401873119"]'); pg.wait_for_timeout(1500)
         out['a_reopen'] = pg.inner_text('tr.booth[data-for="401873119"]') if pg.query_selector('tr.booth[data-for="401873119"]') else ''
         pg.screenshot(path=str(ROOT / '.superpowers/eye-booth-mobile.png'), full_page=True)
@@ -93,6 +100,9 @@ check(sample['segment']['headline'] in o['a'] and 'Lincoln Hoyt' in o['a'] and '
 check("Ja'Marr Chase vs the Chiefs' secondary" in o['a'], 'key matchup shown')
 check(re.search(r'KC\s*23\s*[–-]\s*20', o['a'].replace('CIN', ' CIN')) or '23–20' in o['a'] or '23-20' in o['a'], 'Lincoln pick shown')
 check(re.search(r"hasn['’]t taped this one yet", o['b']), f"no-segment message: {o['b']!r}")
+check('Postponed' in o['d'] and '✓' not in o['d'] and '✗' not in o['d'] and 'push' not in o['d'], f"postponed game: {o['d']!r}")
+check(not re.search(r'Lincoln Hoyt\D*1\s*[–-]\s*0\s*[–-]\s*1', o['standings']), f"postponed game must not count as a push: {o['standings']!r}")
+check('CIN 21–17' in o['a'], 'Coach pick shown winner-first')
 check(not o['a_after'], 'opening another game closes the first panel')
 check('✓' in o['c'] and '✗' in o['c'], f"graded picks on a final: {o['c']!r}")
 check('Since taping' in o['a_reopen'], f"strip on reopen: {o['a_reopen'][:120]!r}")
