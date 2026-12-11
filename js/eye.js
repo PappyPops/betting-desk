@@ -1,5 +1,5 @@
-import { api, apiAll, games, fmtTime, fmtDay, dayKey, esc, logo, seg, onSeg, store, tzPref, TZS, howTo, wireHow, footNote, clearCache } from './core.js?v=202612091512';
-import { HOYT, LAYNE, gradePick, standings, injuryDiff, pickLine } from './booth.js?v=202612091512';
+import { api, apiAll, games, fmtTime, fmtDay, dayKey, esc, logo, seg, onSeg, store, tzPref, TZS, howTo, wireHow, footNote, clearCache } from './core.js?v=202612111207';
+import { HOYT, LAYNE, gradePick, standings, injuryDiff, pickLine } from './booth.js?v=202612111207';
 
 const NET_ORDER = ['CBS', 'Fox', 'NBC', 'ABC', 'ESPN', 'ESPN2', 'ESPNU', 'ESPN+', 'Prime Video', 'Netflix', 'NFL Net', 'Peacock', 'Disney+', 'FS1', 'CBSSN', 'BTN', 'SEC Network', 'SECN+', 'ACC Network', 'ACCNX', 'CW', 'TNT', 'USA Net'];
 

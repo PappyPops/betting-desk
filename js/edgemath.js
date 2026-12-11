@@ -1,5 +1,5 @@
 // Math for the DK Edge Board: pricing off DraftKings' own lines, correlated parlays, boosts, and a drive-by-drive totals simulation.
-import { ncdf } from './core.js?v=202612091512';
+import { ncdf } from './core.js?v=202612111207';
 export const dec = (am) => am > 0 ? 1 + am / 100 : 1 + 100 / -am;
 export const am = (d) => d >= 2 ? Math.round((d - 1) * 100) : Math.round(-100 / (d - 1));
 export const fmtAm = (d) => { if (!(d > 1)) return '—'; const a = am(d); return a > 0 ? `+${a}` : `−${Math.abs(a)}`; };

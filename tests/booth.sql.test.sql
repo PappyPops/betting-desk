@@ -8,7 +8,6 @@ declare s jsonb := '{"teams":{"away":{"abbr":"KC"},"home":{"abbr":"CIN"}}}';
         good jsonb := '{"hoyt":{"winner":"KC","away":23,"home":20},"layne":{"winner":"CIN","away":17,"home":21}}';
         fut text := (select id from games where state = 'pre' and start_time > now() + interval '1 hour' order by start_time limit 1);
         past text := (select id from games where state = 'post' order by start_time desc limit 1);
-  procedure_ok boolean;
 begin
   insert into booth(game_id, league, start_time, sheet, segment, picks) values (fut, 'nfl', now() + interval '1 day', s, seg, good);
   insert into t values ('future game, good picks: accepted', true);
@@ -22,6 +21,9 @@ begin
   exception when others then insert into t values ('fractional score: rejected', sqlerrm like '%whole numbers%'); end;
   begin update booth set segment = '{"lines":[{"who":"Hoyt","text":"a"}]}' where game_id = fut; insert into t values ('bad speaker: rejected', false);
   exception when others then insert into t values ('bad speaker: rejected', sqlerrm like '%hoyt or layne%'); end;
+  update games set start_time = now() - interval '1 minute' where id = fut;
+  begin delete from booth where game_id = fut; insert into t values ('delete after kickoff: rejected', false);
+  exception when others then insert into t values ('delete after kickoff: rejected', sqlerrm like '%has started%'); end;
 end $$;
 select * from t;
 rollback;
