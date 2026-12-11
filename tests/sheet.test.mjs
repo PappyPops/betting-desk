@@ -79,3 +79,8 @@ test('sheet: Juice moneyline read carries its odds and line-move flag', () => {
   assert.equal(s.desk.juice.odds, 145); assert.equal(s.desk.juice.moved, true); assert.equal(s.desk.juice.side, 'WSH');
   assert.equal('line' in s.desk.juice, false);
 });
+test('sheet: last five is newest first, each with its date', () => {
+  const s = buildSheet(nfl, g(), {});
+  const d = s.lastFive.home.map((e) => e.date);
+  assert.equal(d[0], '2026-12-06'); assert.equal(d.at(-1), '2026-11-08');
+});

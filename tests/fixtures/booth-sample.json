@@ -1,0 +1,64 @@
+{
+ "game_id": "401873119",
+ "segment": {
+  "headline": "Rain in Cincinnati, and the Chiefs' defense comes to town",
+  "matchup": {
+   "title": "Ja'Marr Chase vs the Chiefs' secondary",
+   "why": "Cincinnati throws for 297 yards a game and runs for only 82. Kansas City allows 201 passing yards a game, and it's doing it without L'Jarius Sneed (injured reserve). If Chase is held in check, the Bengals don't have a plan B."
+  },
+  "lines": [
+   {
+    "who": "hoyt",
+    "text": "Kansas City allows 15.5 points a game. Cincinnati scores 27.3. Something has to give, and I've built a column for each answer."
+   },
+   {
+    "who": "layne",
+    "text": "I'll tell you what gives: 73 percent chance of rain, 48 degrees. Wet ball. That's a running day, and the Bengals run for 81.8 a game. That's not a ground game, Lincoln, that's a rumor."
+   },
+   {
+    "who": "hoyt",
+    "text": "Fair. Kansas City runs for 125 a game, and Kenneth Walker III has 932 yards and 8 touchdowns. If it gets sloppy, the numbers like the visitors."
+   },
+   {
+    "who": "layne",
+    "text": "Chiefs are 4-1 their last five, and the one loss was 13-10 in Buffalo. That's a team that knows how to win ugly. I respect ugly."
+   },
+   {
+    "who": "hoyt",
+    "text": "Cincinnati's 3-0 at home in that stretch: 34-17 over Atlanta, 38-18 over Pittsburgh. But they lost 27-10 in Cleveland last time out."
+   },
+   {
+    "who": "layne",
+    "text": "Cleveland. I don't forget a stinker like that, and neither does their coach. They'll come out mad."
+   },
+   {
+    "who": "hoyt",
+    "text": "One for the betting crowd: the Juice read is the under 47.5, and the line has been moving that way. Rain and a defense like Kansas City's. The numbers and the weather agree for once."
+   },
+   {
+    "who": "layne",
+    "text": "Son, the weather always agrees with me. I just let it talk first."
+   },
+   {
+    "who": "hoyt",
+    "text": "Kansas City, 23-20. Better defense, better run game, and the weather punishes the team that has to throw."
+   },
+   {
+    "who": "layne",
+    "text": "Bengals, 21-17. Burrow's got 30 touchdowns and I'm not picking against him in his own building. Rain or no rain."
+   }
+  ]
+ },
+ "picks": {
+  "hoyt": {
+   "winner": "KC",
+   "away": 23,
+   "home": 20
+  },
+  "layne": {
+   "winner": "CIN",
+   "away": 17,
+   "home": 21
+  }
+ }
+}

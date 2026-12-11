@@ -57,10 +57,10 @@ export function buildSheet(summary: any, game: any, extras: any = {}) {
   for (const t of summary?.lastFiveGames ?? []) {
     const ab = t.team?.abbreviation, ha = ab === s.teams.home.abbr ? 'home' : ab === s.teams.away.abbr ? 'away' : null;
     if (!ha) continue;
-    // score from this team's side: its points first
-    put(l5, ha, (t.events ?? []).map((e: any) => {
+    // newest first (ESPN lists oldest first), score from this team's side: its points first
+    put(l5, ha, [...(t.events ?? [])].sort((x: any, y: any) => String(y.gameDate).localeCompare(String(x.gameDate))).map((e: any) => {
       const home = String(e.homeTeamId) === String(t.team?.id), us = home ? e.homeTeamScore : e.awayTeamScore, them = home ? e.awayTeamScore : e.homeTeamScore;
-      return { opp: `${e.atVs ?? ''} ${e.opponent?.abbreviation ?? ''}`.trim(), result: e.gameResult, score: us !== undefined && them !== undefined ? `${us}-${them}` : e.score };
+      return { date: String(e.gameDate ?? '').slice(0, 10), opp: `${e.atVs ?? ''} ${e.opponent?.abbreviation ?? ''}`.trim(), result: e.gameResult, score: us !== undefined && them !== undefined ? `${us}-${them}` : e.score };
     }));
   }
   put(s, 'lastFive', l5);
