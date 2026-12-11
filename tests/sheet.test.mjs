@@ -84,3 +84,34 @@ test('sheet: last five is newest first, each with its date', () => {
   const d = s.lastFive.home.map((e) => e.date);
   assert.equal(d[0], '2026-12-06'); assert.equal(d.at(-1), '2026-11-08');
 });
+
+import { starters, lastGameQB } from '../supabase/functions/boothsheet/sheet.ts';
+const depth = [
+  { team: 'NO', name: 'Tyler Shough', depth_pos: 'QB', depth_rank: 1, inj: 'Out' },
+  { team: 'NO', name: 'Spencer Rattler', depth_pos: 'QB', depth_rank: 2, inj: null },
+  { team: 'NO', name: 'Zach Wilson', depth_pos: 'QB', depth_rank: 3, inj: null },
+  { team: 'CAR', name: 'Bryce Young', depth_pos: 'QB', depth_rank: 1, inj: null },
+  { team: 'CAR', name: 'Kenny Pickett', depth_pos: 'QB', depth_rank: 2, inj: 'Questionable' },
+];
+test('starters: the top healthy QB on the depth chart, noting who he replaces', () => {
+  assert.deepEqual(starters(depth), { NO: { qb: 'Spencer Rattler', replacing: 'Tyler Shough (Out)' }, CAR: { qb: 'Bryce Young' } });
+});
+test('starters: Doubtful or IR at the top also passes to the next man; no rows, no entry', () => {
+  assert.deepEqual(starters([{ team: 'X', name: 'A', depth_pos: 'QB', depth_rank: 1, inj: 'Injured Reserve' }, { team: 'X', name: 'B', depth_pos: 'QB', depth_rank: 2, inj: 'Doubtful' }, { team: 'X', name: 'C', depth_pos: 'QB', depth_rank: 3 }]).X.qb, 'C');
+  assert.deepEqual(starters([]), {});
+});
+test('lastGameQB: that team\'s passing leader from its last game\'s box score', () => {
+  assert.equal(lastGameQB(cfb, 'IU'), 'Josh Hoover 8/13, 115 YDS, 2 TD');
+  assert.equal(lastGameQB(cfb, 'UCLA'), 'Ty Dieffenbach 23/44, 169 YDS, 1 TD, 1 INT');
+  assert.equal(lastGameQB({}, 'IU'), undefined);
+});
+test('sheet: injuries carry the date ESPN last updated them', () => {
+  const s = buildSheet(nfl, g(), {});
+  assert.equal(s.injuries[0].updated, '2026-12-11');
+});
+test('sheet: starting QBs and last game QB lines land on each team', () => {
+  const s = buildSheet(nfl, g({ away: 'HOU', home: 'WSH' }), { starters: { HOU: { qb: 'C.J. Stroud' }, WSH: { qb: 'Marcus Mariota', replacing: 'Jayden Daniels (Out)' } }, lastQB: { WSH: 'Marcus Mariota 20/31, 240 YDS, 2 TD' } });
+  assert.equal(s.teams.home.qb, 'Marcus Mariota'); assert.equal(s.teams.home.qb_replacing, 'Jayden Daniels (Out)');
+  assert.equal(s.teams.home.qb_last_game, 'Marcus Mariota 20/31, 240 YDS, 2 TD');
+  assert.equal(s.teams.away.qb, 'C.J. Stroud'); assert.equal('qb_replacing' in s.teams.away, false);
+});

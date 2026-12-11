@@ -2,7 +2,7 @@
 // writer (a scheduled Claude task) quotes only numbers that code pulled. ?dry=1 returns the sheets without saving.
 // booth.js here is a symlink to js/booth.js (shared grading); deploy the real file contents with this function.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { covered, buildSheet, isIndoor } from './sheet.ts';
+import { covered, buildSheet, isIndoor, starters, lastGameQB } from './sheet.ts';
 import { standings } from './booth.js';
 
 const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
@@ -42,6 +42,10 @@ Deno.serve(async (req) => {
     sb.from('td_odds').select('game_id,athlete_id,american').in('game_id', ids).not('american', 'is', null).order('american', { ascending: true }),
     sb.from('booth').select('game_id,league,picks'),
   ]);
+  // NFL depth charts (kept hourly by nflstatus) → likely starting QBs
+  const nflTeams = [...new Set(todo.filter((g: any) => g.league === 'nfl').flatMap((g: any) => [g.away, g.home]))];
+  const { data: depth } = nflTeams.length ? await sb.from('nfl_status').select('team,name,inj,depth_pos,depth_rank').in('team', nflTeams).eq('depth_pos', 'QB') : { data: [] };
+  const startQB = starters(depth ?? []);
   const athIds = [...new Set([...(slant ?? []), ...(tds ?? [])].map((x: any) => x.athlete_id))];
   const { data: aths } = athIds.length ? await sb.from('athletes').select('id,name,team').in('id', athIds) : { data: [] };
   const ath = new Map((aths ?? []).map((a: any) => [String(a.id), a]));
@@ -66,11 +70,23 @@ Deno.serve(async (req) => {
         const sl = (slant ?? []).find((x: any) => String(x.game_id) === String(g.id));
         const td = (tds ?? []).find((x: any) => String(x.game_id) === String(g.id));
         const venue = summary?.gameInfo?.venue;
+        // each team's QB line from its most recent game's box score
+        const lastQB: Record<string, string> = {};
+        await Promise.all((summary?.lastFiveGames ?? []).map(async (t: any) => {
+          const ev = [...(t.events ?? [])].sort((a: any, b: any) => String(b.gameDate).localeCompare(String(a.gameDate)))[0];
+          if (!ev?.id || !t.team?.abbreviation) return;
+          try {
+            const lr = await fetch(`https://site.api.espn.com/apis/site/v2/sports/football/${PATH[g.league]}/summary?event=${ev.id}`, { headers: H, signal: AbortSignal.timeout(12000) });
+            if (lr.ok) { const q = lastGameQB(await lr.json(), t.team.abbreviation); if (q) lastQB[t.team.abbreviation] = q; }
+          } catch { /* optional */ }
+        }));
         const extras: any = {
           juice: rd ? { ...rd, num_bets: sp.num_bets } : undefined,
           slant: sl && ath.get(String(sl.athlete_id)) ? { player: ath.get(String(sl.athlete_id)).name, prop: STAT[sl.stat] ?? sl.stat, side: sl.side, line: Number(sl.line) } : undefined,
           td: td && ath.get(String(td.athlete_id)) ? { player: ath.get(String(td.athlete_id)).name, anytime: td.american } : undefined,
           standings: stand,
+          starters: startQB,
+          lastQB,
           weather: !isIndoor(venue) && !summary?.gameInfo?.weather ? await meteo(venue, g.start_time) : undefined,
         };
         out.push({ game_id: String(g.id), league: g.league, start_time: g.start_time, built_at: new Date().toISOString(), sheet: buildSheet(summary, g, extras) });

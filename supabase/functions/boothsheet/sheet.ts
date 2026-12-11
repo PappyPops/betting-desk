@@ -25,6 +25,31 @@ export function espnWeather(summary: any) {
   return { temp_f: Number(w.temperature), gust_mph: w.gust !== undefined ? Number(w.gust) : undefined, precip_pct: w.precipitation !== undefined ? Number(w.precipitation) : undefined };
 }
 
+// Likely starting QB per team: the highest QB on the depth chart who isn't Out, Doubtful or on IR. ESPN's depth
+// chart can keep an injured starter at #1, so the man he's replacing is noted too.
+const SIDELINED = /^(out|doubtful|injured)/i;
+export function starters(depth: any[]) {
+  const by: Record<string, any[]> = {};
+  for (const r of depth ?? []) if (String(r.depth_pos ?? '').toUpperCase() === 'QB') (by[r.team] ??= []).push(r);
+  const out: Record<string, any> = {};
+  for (const [team, rows] of Object.entries(by)) {
+    rows.sort((a, b) => (a.depth_rank ?? 99) - (b.depth_rank ?? 99));
+    const i = rows.findIndex((r) => !SIDELINED.test(String(r.inj ?? '')));
+    if (i < 0) continue;
+    out[team] = { qb: rows[i].name };
+    if (i > 0) out[team].replacing = `${rows[0].name} (${rows[0].inj})`;
+  }
+  return out;
+}
+
+// That team's passing leader in its most recent game, from that game's box score summary.
+export function lastGameQB(summary: any, abbr: string): string | undefined {
+  const t = (summary?.leaders ?? []).find((x: any) => x.team?.abbreviation === abbr);
+  const c = (t?.leaders ?? []).find((x: any) => x.name === 'passingYards');
+  const p = c?.leaders?.[0];
+  return p ? `${p.athlete?.displayName} ${p.displayValue}` : undefined;
+}
+
 const put = (o: any, k: string, v: any) => { if (v !== undefined && v !== null && !(Array.isArray(v) && !v.length) && !(typeof v === 'object' && !Array.isArray(v) && !Object.keys(v).length)) o[k] = v; };
 
 export function buildSheet(summary: any, game: any, extras: any = {}) {
@@ -34,6 +59,8 @@ export function buildSheet(summary: any, game: any, extras: any = {}) {
     const c = side(ha), t: any = { abbr: c?.team?.abbreviation ?? game[ha === 'home' ? 'home' : 'away'], name: c?.team?.displayName };
     put(t, 'record', c?.record?.find((r: any) => r.type === 'total')?.summary);
     put(t, 'rank', c?.rank ?? c?.curatedRank?.current);
+    const sq = extras.starters?.[t.abbr];
+    put(t, 'qb', sq?.qb); put(t, 'qb_replacing', sq?.replacing); put(t, 'qb_last_game', extras.lastQB?.[t.abbr]);
     return t;
   };
   const s: any = { league: game.league, kickoff: game.start_time, teams: { away: team('away'), home: team('home') } };
@@ -49,7 +76,7 @@ export function buildSheet(summary: any, game: any, extras: any = {}) {
 
   put(s, 'injuries', (summary?.injuries ?? []).flatMap((t: any) => (t.injuries ?? []).map((x: any) => {
     const o: any = { name: x.athlete?.displayName, team: t.team?.abbreviation, status: x.status };
-    put(o, 'pos', x.athlete?.position?.abbreviation); put(o, 'injury', x.details?.type);
+    put(o, 'pos', x.athlete?.position?.abbreviation); put(o, 'injury', x.details?.type); put(o, 'updated', x.date ? String(x.date).slice(0, 10) : undefined);
     return o;
   })).filter((x: any) => x.name && x.status));
 
