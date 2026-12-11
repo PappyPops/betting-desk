@@ -1,0 +1,17 @@
+name: ESPN scoreboard
+on:
+  workflow_dispatch:
+    inputs:
+      league: { required: true, default: cfb }
+      query: { required: false, default: '' }
+jobs:
+  print:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 1 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node ci/scoreboard.mjs "$LG" "$Q"
+        env: { LG: '${{ inputs.league }}', Q: '${{ inputs.query }}' }
