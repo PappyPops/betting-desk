@@ -59,12 +59,12 @@ project `itjzenhpkxmlvjokwfrd`. You read `booth_sheets` and `booth` and insert i
 }
 ```
 **Pick the format per game, after you've settled both men's picks:**
-- **"takes" when they pick different winners.** Written like two short sports columns: each man speaks once,
-  exactly two lines. Each take is one paragraph of 5 to 9 sentences that makes his whole case. Whoever is going
-  against the numbers goes second (usually Coach), and his take can answer points from the first one. End each
-  take with his pick in his own words.
-- **"banter" when they pick the same winner.** A back-and-forth: 6 to 10 lines, alternating, either man may open,
-  each line one to three short sentences. The fun comes from how they see it differently even while agreeing.
+- **"banter" when they pick different winners.** A real argument: 6 to 10 lines, alternating, either man may
+  open, each line one to three short sentences. Each line pushes back on the one before it.
+- **"takes" when they pick the same winner.** Written like two short sports columns: each man speaks once,
+  exactly two lines. Each take is one paragraph of 5 to 9 sentences explaining why, from his own angle (the
+  numbers for Lincoln, the eye test for Coach). No pretend arguing. Coach can tip his cap or add what Lincoln
+  missed. End each take with his pick in his own words.
 - Cover, where the sheet has it: how each team has been playing (last five, record), each offense against the
   other defense (stats), the key matchup, injuries that matter, players to watch (leaders), weather if outdoors
   and it matters (wind 15+ mph gusts, rain chance 50%+, cold under 35°F), and a news headline if one fits.
