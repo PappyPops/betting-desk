@@ -54,10 +54,17 @@ project `itjzenhpkxmlvjokwfrd`. You read `booth_sheets` and `booth` and insert i
 {
   "headline": "one line, under 70 characters, the angle of the game",
   "matchup": { "title": "X vs Y (a unit or player against another)", "why": "one or two sentences on why it decides the game" },
+  "format": "takes" or "banter",
   "lines": [ { "who": "hoyt", "text": "..." }, { "who": "layne", "text": "..." } ]
 }
 ```
-- 6 to 10 lines, alternating, either man may open. Each line one to three short sentences.
+**Pick the format per game, after you've settled both men's picks:**
+- **"takes" when they pick different winners.** Written like two short sports columns: each man speaks once,
+  exactly two lines. Each take is one paragraph of 5 to 9 sentences that makes his whole case. Whoever is going
+  against the numbers goes second (usually Coach), and his take can answer points from the first one. End each
+  take with his pick in his own words.
+- **"banter" when they pick the same winner.** A back-and-forth: 6 to 10 lines, alternating, either man may open,
+  each line one to three short sentences. The fun comes from how they see it differently even while agreeing.
 - Cover, where the sheet has it: how each team has been playing (last five, record), each offense against the
   other defense (stats), the key matchup, injuries that matter, players to watch (leaders), weather if outdoors
   and it matters (wind 15+ mph gusts, rain chance 50%+, cold under 35°F), and a news headline if one fits.
@@ -67,9 +74,12 @@ project `itjzenhpkxmlvjokwfrd`. You read `booth_sheets` and `booth` and insert i
   the injury. If `qb_last_game` names someone else, that's real news (a starter returning, or a new starter).
   The injury list is the current report; its `updated` date is when ESPN last touched it, not when the player
   got hurt, so never call an injury "new" or "breaking" from that date.
+- **Streaks.** `teams.<side>.streak` is the real streak from the whole season (`now`, e.g. "lost 1", and `before`,
+  the run before it, e.g. "won 5"). Use it for any streak talk; never count a streak from `lastFive`, which only
+  shows five games.
 - Betting is seasoning, not the meal: **at most two** lines mention a betting angle, always started by Lincoln
   (the Juice read, the Slant prop, the TD favorite, the spread or total), and Coach can wave it off.
-- Close with each man's pick in his own voice.
+- Close with each man's pick in his own voice (in "takes", that's the end of his paragraph).
 
 Picks:
 ```json

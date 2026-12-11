@@ -115,3 +115,24 @@ test('sheet: starting QBs and last game QB lines land on each team', () => {
   assert.equal(s.teams.home.qb_last_game, 'Marcus Mariota 20/31, 240 YDS, 2 TD');
   assert.equal(s.teams.away.qb, 'C.J. Stroud'); assert.equal('qb_replacing' in s.teams.away, false);
 });
+
+import { streaks } from '../supabase/functions/boothsheet/sheet.ts';
+const fg = (d, away, home, as, hs) => ({ start_time: `2026-${d}T18:00:00Z`, state: 'post', away, home, away_score: as, home_score: hs });
+test('streaks: current streak and the run before it, from the full season', () => {
+  const games = [
+    fg('10-26', 'LV', 'LAR', 10, 27), fg('11-01', 'LAC', 'LAR', 9, 24), fg('11-08', 'LAR', 'WSH', 20, 13),
+    fg('11-15', 'LAR', 'ARI', 34, 6), fg('11-26', 'GB', 'LAR', 13, 26), fg('12-04', 'KC', 'LAR', 17, 10),
+    fg('10-19', 'LAR', 'SEA', 14, 21), // older loss ends the win run
+    fg('12-04', 'KC', 'DEN', 1, 0),    // other teams ignored
+  ];
+  assert.deepEqual(streaks(games, 'LAR'), { now: 'lost 1', before: 'won 5' });
+});
+test('streaks: a single run, ties and unfinished games', () => {
+  assert.deepEqual(streaks([fg('11-01', 'A', 'B', 20, 10), fg('11-08', 'C', 'A', 7, 14)], 'A'), { now: 'won 2' });
+  assert.deepEqual(streaks([fg('11-01', 'A', 'B', 10, 10)], 'A'), { now: 'tied 1' });
+  assert.deepEqual(streaks([{ ...fg('11-01', 'A', 'B', 0, 0), state: 'pre' }], 'A'), {});
+});
+test('streaks: the same game listed twice counts once', () => {
+  const g1 = fg('11-01', 'A', 'B', 20, 10);
+  assert.deepEqual(streaks([g1, { ...g1 }, fg('11-08', 'C', 'A', 14, 7)], 'A'), { now: 'lost 1', before: 'won 1' });
+});

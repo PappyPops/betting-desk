@@ -2,7 +2,7 @@
 // writer (a scheduled Claude task) quotes only numbers that code pulled. ?dry=1 returns the sheets without saving.
 // booth.js here is a symlink to js/booth.js (shared grading); deploy the real file contents with this function.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { covered, buildSheet, isIndoor, starters, lastGameQB } from './sheet.ts';
+import { covered, buildSheet, isIndoor, starters, lastGameQB, streaks } from './sheet.ts';
 import { standings } from './booth.js';
 
 const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
@@ -46,6 +46,17 @@ Deno.serve(async (req) => {
   const nflTeams = [...new Set(todo.filter((g: any) => g.league === 'nfl').flatMap((g: any) => [g.away, g.home]))];
   const { data: depth } = nflTeams.length ? await sb.from('nfl_status').select('team,name,inj,depth_pos,depth_rank').in('team', nflTeams).eq('depth_pos', 'QB') : { data: [] };
   const startQB = starters(depth ?? []);
+  // every finished game this season for the teams playing, for real win/loss streaks
+  const teams = [...new Set(todo.flatMap((g: any) => [g.away, g.home]))];
+  const fin: any[] = [];
+  for (const lg of [...new Set(todo.map((g: any) => g.league))]) {
+    const season = todo.find((g: any) => g.league === lg).season;
+    for (const side of ['away', 'home']) {
+      const { data } = await sb.from('games').select('start_time,state,away,home,away_score,home_score').eq('league', lg).eq('season', season).eq('state', 'post').in(side, teams).limit(1000);
+      fin.push(...(data ?? []));
+    }
+  }
+  const streakBy = Object.fromEntries(teams.map((t) => [t, streaks(fin.filter((g) => g.away === t || g.home === t), t)]));
   const athIds = [...new Set([...(slant ?? []), ...(tds ?? [])].map((x: any) => x.athlete_id))];
   const { data: aths } = athIds.length ? await sb.from('athletes').select('id,name,team').in('id', athIds) : { data: [] };
   const ath = new Map((aths ?? []).map((a: any) => [String(a.id), a]));
@@ -86,6 +97,7 @@ Deno.serve(async (req) => {
           td: td && ath.get(String(td.athlete_id)) ? { player: ath.get(String(td.athlete_id)).name, anytime: td.american } : undefined,
           standings: stand,
           starters: startQB,
+          streaks: streakBy,
           lastQB,
           weather: !isIndoor(venue) && !summary?.gameInfo?.weather ? await meteo(venue, g.start_time) : undefined,
         };

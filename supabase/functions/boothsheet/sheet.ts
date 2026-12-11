@@ -50,6 +50,21 @@ export function lastGameQB(summary: any, abbr: string): string | undefined {
   return p ? `${p.athlete?.displayName} ${p.displayValue}` : undefined;
 }
 
+// A team's current streak and the run before it, from its finished games this season (the last five alone can't
+// show a streak longer than five, or where one started).
+export function streaks(games: any[], abbr: string): { now?: string; before?: string } {
+  const uniq = new Map((games ?? []).map((g) => [`${g.start_time}|${g.away}|${g.home}`, g]));
+  const res = [...uniq.values()].filter((g) => g.state === 'post' && (g.away === abbr || g.home === abbr) && g.away_score !== null && g.home_score !== null)
+    .sort((a, b) => String(b.start_time).localeCompare(String(a.start_time)))
+    .map((g) => { const us = g.away === abbr ? g.away_score : g.home_score, them = g.away === abbr ? g.home_score : g.away_score; return us > them ? 'won' : us < them ? 'lost' : 'tied'; });
+  const runs: [string, number][] = [];
+  for (const r of res) { if (runs.length && runs[runs.length - 1][0] === r) runs[runs.length - 1][1]++; else runs.push([r, 1]); if (runs.length > 2) break; }
+  const out: any = {};
+  if (runs[0]) out.now = `${runs[0][0]} ${runs[0][1]}`;
+  if (runs[1]) out.before = `${runs[1][0]} ${runs[1][1]}`;
+  return out;
+}
+
 const put = (o: any, k: string, v: any) => { if (v !== undefined && v !== null && !(Array.isArray(v) && !v.length) && !(typeof v === 'object' && !Array.isArray(v) && !Object.keys(v).length)) o[k] = v; };
 
 export function buildSheet(summary: any, game: any, extras: any = {}) {
@@ -60,6 +75,7 @@ export function buildSheet(summary: any, game: any, extras: any = {}) {
     put(t, 'record', c?.record?.find((r: any) => r.type === 'total')?.summary);
     put(t, 'rank', c?.rank ?? c?.curatedRank?.current);
     const sq = extras.starters?.[t.abbr];
+    put(t, 'streak', extras.streaks?.[t.abbr]);
     put(t, 'qb', sq?.qb); put(t, 'qb_replacing', sq?.replacing); put(t, 'qb_last_game', extras.lastQB?.[t.abbr]);
     return t;
   };
