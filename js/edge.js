@@ -1,7 +1,7 @@
 // DK Edge Board: price DraftKings' derivative markets off their own full-game line, check parlays, boosts and alt totals,
 // and log bets against the closing line. Everything runs in the browser; the log and settings stay on this device.
-import { esc, seg, onSeg, store, howTo, wireHow, footNote } from './core.js?v=202612111451';
-import { dec, fmtAm, parseAm, noVig, SPORT, fairGame, pOver, pCover, blend, evOf, kellyStake, flag, jointP, simTotals } from './edgemath.js?v=202612111451';
+import { esc, seg, onSeg, store, howTo, wireHow, footNote } from './core.js?v=202612122230';
+import { dec, fmtAm, parseAm, noVig, SPORT, fairGame, pOver, pCover, blend, evOf, kellyStake, flag, jointP, simTotals, boostHedge } from './edgemath.js?v=202612122230';
 
 const $ = (v, d = 2) => (v < 0 ? '−' : '') + '$' + Math.abs(v).toFixed(d);
 const P = (x, d = 1) => x == null || Number.isNaN(x) ? '—' : (x * 100).toFixed(d) + '%';
@@ -13,7 +13,7 @@ export async function render(el) {
   const cfg = { ...DEF_CFG, ...store.get('edge:cfg', {}) };
   const G = { sport: 'NFL', spread: '', total: '', h1s: '', h1sf: '-110', h1sd: '-110', h1t: '', h1o: '-110', h1u: '-110', ttf: '', ttfo: '-110', ttfu: '-110', ttd: '', ttdo: '-110', ttdu: '-110', fgsf: '-110', fgsd: '-110', fgo: '-110', fgu: '-110', wind: '', precip: 'none', wxp: '', inj: '', injp: '', ...store.get('edge:game', {}) };
   const SG = { legs: [{ p: '', q: '' }, { p: '', q: '' }], rho: { '0-1': '0.3' }, dk: '', ...store.get('edge:sgp', {}) };
-  const BO = { kind: 'odds', orig: '', boost: '', opp: '', pct: '30', free: '70', stake: '25', ...store.get('edge:boost', {}) };
+  const BO = { kind: 'odds', orig: '', boost: '', opp: '', pct: '30', free: '70', stake: '25', hedge: '', pay: 'cash', bval: '70', ...store.get('edge:boost', {}) };
   const LOG = store.get('edge:log', []);
   const ALT = { sport: 'CFB', spread: '', total: '', ou: '-110', uu: '-110', favFG: '0.22', dogFG: '0.26', dk: {}, ...store.get('edge:alt', {}) };
   const st = { tab: store.get('edge:tab', 'game') };
@@ -117,14 +117,31 @@ export async function render(el) {
     const o = parseAm(BO.orig), opp = parseAm(BO.opp), stake = num(BO.stake) || 0;
     if (o == null || opp == null) return '<div class="empty">Enter the normal price and the other side’s price so DK’s cut can be removed.</div>';
     const p = noVig(o, opp); let ev, txt;
-    if (BO.kind === 'odds') { const b = parseAm(BO.boost); if (b == null) return '<div class="empty">Enter the boosted price.</div>'; ev = p * dec(b) - 1; txt = `Fair chance ${P(p)}. At the boosted price the bet returns ${(ev * 100).toFixed(1)}% per dollar, about ${$(ev * stake)} on ${$(stake, 0)}.`; }
-    else if (BO.kind === 'profit') { const b = (num(BO.pct) || 0) / 100; ev = p * (1 + (dec(o) - 1) * (1 + b)) - 1; txt = `A ${(b * 100).toFixed(0)}% profit boost on a ${fmtAm(dec(o))} bet: ${(ev * 100).toFixed(1)}% per dollar, about ${$(ev * stake)} on ${$(stake, 0)}.`; }
+    let bd = null;
+    if (BO.kind === 'odds') { const b = parseAm(BO.boost); if (b == null) return '<div class="empty">Enter the boosted price.</div>'; bd = dec(b); ev = p * dec(b) - 1; txt = `Fair chance ${P(p)}. At the boosted price the bet returns ${(ev * 100).toFixed(1)}% per dollar, about ${$(ev * stake)} on ${$(stake, 0)}.`; }
+    else if (BO.kind === 'profit') { const b = (num(BO.pct) || 0) / 100; bd = 1 + (dec(o) - 1) * (1 + b); ev = p * bd - 1; txt = `A ${(b * 100).toFixed(0)}% profit boost on a ${fmtAm(dec(o))} bet: ${(ev * 100).toFixed(1)}% per dollar, about ${$(ev * stake)} on ${$(stake, 0)}.`; }
     else { const c = (num(BO.free) || 0) / 100; ev = p * (dec(o) - 1) - (1 - p) * (1 - c); txt = `A no-sweat bet refunds a free bet when you lose, worth about ${(c * 100).toFixed(0)}% of its face. ${(ev * 100).toFixed(1)}% per dollar staked, about ${$(ev * stake)} on ${$(stake, 0)}.`; }
-    return `<div class="grid g3"><div class="stat"><div class="k">EV</div><div class="v num ${ev > 0 ? 'mint' : 'clay'}">${(ev * 100).toFixed(1)}%</div><div class="s">${ev > 0 ? 'worth taking' : 'not worth it'}</div></div><div class="stat"><div class="k">Fair chance</div><div class="v num">${P(p)}</div><div class="s">vig removed</div></div><div class="stat"><div class="k">Expected profit</div><div class="v num ${ev > 0 ? 'mint' : 'clay'}">${$(ev * stake)}</div><div class="s">on ${$(stake, 0)}</div></div></div><p class="muted">${esc(txt)}</p>`;
+    return `<div class="grid g3"><div class="stat"><div class="k">EV</div><div class="v num ${ev > 0 ? 'mint' : 'clay'}">${(ev * 100).toFixed(1)}%</div><div class="s">${ev > 0 ? 'worth taking' : 'not worth it'}</div></div><div class="stat"><div class="k">Fair chance</div><div class="v num">${P(p)}</div><div class="s">vig removed</div></div><div class="stat"><div class="k">Expected profit</div><div class="v num ${ev > 0 ? 'mint' : 'clay'}">${$(ev * stake)}</div><div class="s">on ${$(stake, 0)}</div></div></div><p class="muted">${esc(txt)}</p>${bd ? hedgeOut(bd, dec(o), stake, ev) : ''}`;
+  }
+  // Hedge it: bet the other side too so the boost pays the same whichever team wins.
+  function hedgeOut(bd, od, stake, ev) {
+    const hp = parseAm(BO.hedge) ?? parseAm(BO.opp), bonus = BO.pay === 'bonus' ? (num(BO.bval) ?? 70) / 100 : null;
+    const h = boostHedge({ boostDec: bd, stake, hedgeDec: dec(hp), origDec: od, bonus });
+    if (!h) return '';
+    const back = stake * h.effDec;
+    const why = bonus !== null ? ` The extra winnings from the boost come as bonus bets, counted at ${(bonus * 100).toFixed(0)}% of face.` : '';
+    const body = h.locked
+      ? `Bet ${$(stake)} on the boosted side and ${$(h.hedgeStake)} on the other side at ${esc(fmtAm(dec(hp)))}. Whichever team wins, you get back ${$(back)} for ${$(h.total)} staked.${why}`
+      : `No guaranteed win: at ${esc(fmtAm(dec(hp)))} the two prices still add up to more than 100%, so hedging all the way would lose ${$(-h.profit)}. Either take the boost by itself or look for a better price on the other side.${why}`;
+    return `<div class="card" style="margin-top:12px"><div class="kicker" style="color:var(--gold)">Hedge it</div>
+      <div class="grid g3" style="margin-top:6px"><div class="stat"><div class="k">Hedge bet</div><div class="v num">${$(h.hedgeStake)}</div><div class="s">on the other side at ${esc(fmtAm(dec(hp)))}</div></div>
+      <div class="stat"><div class="k">${h.locked ? 'Locked profit' : 'Result if hedged'}</div><div class="v num ${h.locked ? 'mint' : 'clay'}">${$(h.profit)}</div><div class="s">${h.locked ? `${(h.roi * 100).toFixed(1)}% on ${$(h.total)}, either way` : 'not a lock'}</div></div>
+      <div class="stat"><div class="k">Ride it instead</div><div class="v num ${ev > 0 ? 'mint' : 'clay'}">${$(ev * stake)}</div><div class="s">expected, but lose ${$(stake, 0)} if it misses</div></div></div>
+      <p class="muted" style="margin:8px 0 0">${body} Hedging trades the boost’s expected value for certainty. Shop the other side at a second book for the best price, and check the boost pays cash.</p></div>`;
   }
   function boostView() {
     const b = (k, label, o) => field('b', k, label, { v: BO[k], ...o });
-    return `<div class="card"><div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end">${sel('b', 'kind', 'Type', [['odds', 'Odds boost'], ['profit', 'Profit boost'], ['nosweat', 'No-sweat bet']], BO.kind)}${b('orig', 'Normal price')}${b('opp', 'Other side’s price')}${BO.kind === 'odds' ? b('boost', 'Boosted price') : BO.kind === 'profit' ? b('pct', 'Boost %') : b('free', 'Free bet worth %')}${b('stake', 'Stake $')}</div></div><div id="out" style="margin-top:12px"></div>`;
+    return `<div class="card"><div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end">${sel('b', 'kind', 'Type', [['odds', 'Odds boost'], ['profit', 'Profit boost'], ['nosweat', 'No-sweat bet']], BO.kind)}${b('orig', 'Normal price')}${b('opp', 'Other side’s price')}${BO.kind === 'odds' ? b('boost', 'Boosted price') : BO.kind === 'profit' ? b('pct', 'Boost %') : b('free', 'Free bet worth %')}${b('stake', 'Stake $')}</div>${BO.kind !== 'nosweat' ? `<div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end;margin-top:10px"><span class="kicker" style="color:var(--muted);align-self:center">Hedge</span>${b('hedge', 'Other side to hedge', { ph: BO.opp || '+125' })}${sel('b', 'pay', 'Boost pays', [['cash', 'Cash'], ['bonus', 'Bonus bets']], BO.pay)}${BO.pay === 'bonus' ? b('bval', 'Bonus bets worth %') : ''}</div><div class="dim" style="font-size:12px;margin-top:4px">Leave the hedge price blank to use the other side’s price above, or enter a better one from another book.</div>` : ''}</div><div id="out" style="margin-top:12px"></div>`;
   }
 
   // ---------- Bet Log ----------

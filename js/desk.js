@@ -1,8 +1,8 @@
-import { games, api, esc, logo, line, sgn, odds, pct, fmtTime, fmtDay, footNote, lastSync, ago, clearCache, howTo, wireHow, store, SB_URL, SB_KEY } from './core.js?v=202612111451';
-import { potdCandidate } from './potd.js?v=202612111451';
-import { bestBets, gradeFinal, whyLines } from './bets.js?v=202612111451';
-import { trackBtn } from './mybets.js?v=202612111451';
-import { NEWS } from './news.js?v=202612111451';
+import { games, api, esc, logo, line, sgn, odds, pct, fmtTime, fmtDay, footNote, lastSync, ago, clearCache, howTo, wireHow, store, SB_URL, SB_KEY } from './core.js?v=202612122230';
+import { potdCandidate } from './potd.js?v=202612122230';
+import { bestBets, gradeFinal, whyLines } from './bets.js?v=202612122230';
+import { trackBtn } from './mybets.js?v=202612122230';
+import { NEWS } from './news.js?v=202612122230';
 
 const LG = { nfl: 'NFL', cfb: 'College', nba: 'NBA' };
 

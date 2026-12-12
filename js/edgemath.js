@@ -1,5 +1,5 @@
 // Math for the DK Edge Board: pricing off DraftKings' own lines, correlated parlays, boosts, and a drive-by-drive totals simulation.
-import { ncdf } from './core.js?v=202612111451';
+import { ncdf } from './core.js?v=202612122230';
 export const dec = (am) => am > 0 ? 1 + am / 100 : 1 + 100 / -am;
 export const am = (d) => d >= 2 ? Math.round((d - 1) * 100) : Math.round(-100 / (d - 1));
 export const fmtAm = (d) => { if (!(d > 1)) return '—'; const a = am(d); return a > 0 ? `+${a}` : `−${Math.abs(a)}`; };
@@ -70,4 +70,13 @@ export function simTotals({ spread, total, favFG = 0.22, dogFG = 0.26, N = 20000
   const pm = new Map([...counts].map(([k, v]) => [k, v / N]));
   const under = (line) => { let p = 0; for (const [k, v] of pm) if (k < line) p += v; return p; };
   return { pm, mean, sd, under, over: (line) => 1 - under(line) };
+}
+
+// Boost hedge: bet the boosted side, then size a bet on the other side so you get the same back whichever wins.
+// With a bonus-bet boost, only the extra winnings above the normal price come as site credit, valued at `bonus`.
+export function boostHedge({ boostDec, stake, hedgeDec, origDec = null, bonus = null }) {
+  if (!(boostDec > 1) || !(hedgeDec > 1) || !(stake > 0)) return null;
+  const effDec = bonus !== null && origDec > 1 ? origDec + (boostDec - origDec) * bonus : boostDec;
+  const hedgeStake = stake * effDec / hedgeDec, total = stake + hedgeStake, profit = stake * effDec - total;
+  return { effDec, hedgeStake, total, profit, roi: profit / total, locked: profit > 0 };
 }
