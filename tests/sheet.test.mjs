@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { covered, buildSheet, espnWeather } from '../supabase/functions/boothsheet/sheet.ts';
+import { covered, buildSheet, espnWeather, playedNames } from '../supabase/functions/boothsheet/sheet.ts';
 
 const nfl = JSON.parse(readFileSync(new URL('./fixtures/espn-nfl-summary.json', import.meta.url)));
 const cfb = JSON.parse(readFileSync(new URL('./fixtures/espn-cfb-summary.json', import.meta.url)));
@@ -135,4 +135,46 @@ test('streaks: a single run, ties and unfinished games', () => {
 test('streaks: the same game listed twice counts once', () => {
   const g1 = fg('11-01', 'A', 'B', 20, 10);
   assert.deepEqual(streaks([g1, { ...g1 }, fg('11-08', 'C', 'A', 14, 7)], 'A'), { now: 'lost 1', before: 'won 1' });
+});
+
+// Dec 14: the booth cited Puka Nacua (IR since Week 7) as a weapon. ESPN's summary lists only 5 injuries a team,
+// so long-term IR players fall off; leaders are season totals and say nothing about who's playing.
+const leadSummary = () => ({ ...nfl, leaders: [{ team: { abbreviation: 'HOU' }, leaders: [
+  { displayName: 'Receiving Yards', leaders: [{ displayValue: '70 REC, 715 YDS', athlete: { displayName: 'Nico Collins', position: { abbreviation: 'WR' } } }] },
+  { displayName: 'Rushing Yards', leaders: [{ displayValue: '150 CAR, 700 YDS', athlete: { displayName: 'Woody Marks', position: { abbreviation: 'RB' } } }] },
+  { displayName: 'Tackles', leaders: [{ displayValue: '90', athlete: { displayName: 'Azeez Al-Shaair', position: { abbreviation: 'LB' } } }] },
+] }] });
+test('sheet: sidelined players missing from ESPN\'s short list are added from the roster status', () => {
+  const s = buildSheet(nfl, g(), { status: [{ team: 'HOU', name: 'Nico Collins', pos: 'WR', inj: 'Injured Reserve' }, { team: 'HOU', name: 'Joe Healthy', pos: 'WR', inj: null }] });
+  const c = s.injuries.find((x) => x.name === 'Nico Collins');
+  assert.equal(c.status, 'Injured Reserve'); assert.equal(c.team, 'HOU');
+  assert.equal(s.injuries.some((x) => x.name === 'Joe Healthy'), false);
+});
+test('sheet: a roster status already in ESPN\'s list is not duplicated', () => {
+  const first = nfl.injuries.flatMap((t) => t.injuries.map((x) => ({ team: t.team.abbreviation, name: x.athlete.displayName })))[0];
+  const s = buildSheet(nfl, g(), { status: [{ ...first, pos: 'WR', inj: 'Out' }] });
+  assert.equal(s.injuries.filter((x) => x.name === first.name).length, 1);
+});
+test('sheet: a season leader who is sidelined is flagged on the leader line', () => {
+  const s = buildSheet(leadSummary(), g(), { status: [{ team: 'HOU', name: 'Nico Collins', pos: 'WR', inj: 'Injured Reserve' }] });
+  assert.equal(s.leaders.find((x) => x.name === 'Nico Collins').status, 'Injured Reserve');
+  assert.equal(s.leaders.find((x) => x.name === 'Woody Marks').status, undefined);
+});
+test('sheet: an offensive leader with no stats in his team\'s last game is flagged', () => {
+  const s = buildSheet(leadSummary(), g(), { played: { HOU: ['Woody Marks'] } });
+  assert.equal(s.leaders.find((x) => x.name === 'Nico Collins').played_last_game, false);
+  assert.equal(s.leaders.find((x) => x.name === 'Woody Marks').played_last_game, undefined);
+  assert.equal(s.leaders.find((x) => x.name === 'Azeez Al-Shaair').played_last_game, undefined); // defense not judged
+});
+test('sheet: no last-game box score for a team, no played flag', () => {
+  const s = buildSheet(leadSummary(), g(), { played: {} });
+  assert.equal(s.leaders.find((x) => x.name === 'Nico Collins').played_last_game, undefined);
+});
+test('playedNames: everyone with a stat line for that team', () => {
+  const box = { boxscore: { players: [
+    { team: { abbreviation: 'LAR' }, statistics: [{ athletes: [{ athlete: { displayName: 'Blake Corum' } }] }, { athletes: [{ athlete: { displayName: 'Davis Allen' } }, { athlete: { displayName: 'Blake Corum' } }] }] },
+    { team: { abbreviation: 'KC' }, statistics: [{ athletes: [{ athlete: { displayName: 'Travis Kelce' } }] }] },
+  ] } };
+  assert.deepEqual(playedNames(box, 'LAR').sort(), ['Blake Corum', 'Davis Allen']);
+  assert.equal(playedNames(box, 'NYG'), undefined);
 });

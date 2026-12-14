@@ -50,6 +50,13 @@ export function lastGameQB(summary: any, abbr: string): string | undefined {
   return p ? `${p.athlete?.displayName} ${p.displayValue}` : undefined;
 }
 
+// names with any stat line for a team in a finished game's box score; undefined if the team isn't in it
+export function playedNames(summary: any, abbr: string): string[] | undefined {
+  const t = (summary?.boxscore?.players ?? []).find((x: any) => x.team?.abbreviation === abbr);
+  if (!t) return undefined;
+  return [...new Set((t.statistics ?? []).flatMap((c: any) => (c.athletes ?? []).map((a: any) => a.athlete?.displayName)).filter(Boolean))] as string[];
+}
+
 // A team's current streak and the run before it, from its finished games this season (the last five alone can't
 // show a streak longer than five, or where one started).
 export function streaks(games: any[], abbr: string): { now?: string; before?: string } {
@@ -95,6 +102,15 @@ export function buildSheet(summary: any, game: any, extras: any = {}) {
     put(o, 'pos', x.athlete?.position?.abbreviation); put(o, 'injury', x.details?.type); put(o, 'updated', x.date ? String(x.date).slice(0, 10) : undefined);
     return o;
   })).filter((x: any) => x.name && x.status));
+  // ESPN's summary shows at most 5 injuries a team, so long-term IR players fall off; fill from roster status
+  const key = (t: any, n: any) => `${t}|${String(n ?? '').toLowerCase()}`;
+  const inj: any[] = s.injuries ?? [];
+  const seen = new Set(inj.map((x) => key(x.team, x.name)));
+  for (const r of extras.status ?? []) {
+    if (!r?.inj || ![s.teams.away.abbr, s.teams.home.abbr].includes(r.team) || seen.has(key(r.team, r.name))) continue;
+    const o: any = { name: r.name, team: r.team, status: r.inj }; put(o, 'pos', r.pos); inj.push(o); seen.add(key(r.team, r.name));
+  }
+  put(s, 'injuries', inj);
 
   const l5: any = {};
   for (const t of summary?.lastFiveGames ?? []) {
@@ -110,7 +126,13 @@ export function buildSheet(summary: any, game: any, extras: any = {}) {
 
   put(s, 'leaders', (summary?.leaders ?? []).flatMap((t: any) => (t.leaders ?? []).map((c: any) => {
     const x = c.leaders?.[0]; if (!x) return null;
-    return { team: t.team?.abbreviation, cat: c.displayName, name: x.athlete?.displayName, pos: x.athlete?.position?.abbreviation, value: x.displayValue };
+    const o: any = { team: t.team?.abbreviation, cat: c.displayName, name: x.athlete?.displayName, pos: x.athlete?.position?.abbreviation, value: x.displayValue };
+    // season totals say nothing about who's playing now: flag a leader who's hurt or had no stats last game
+    const hurt = inj.find((i) => key(i.team, i.name) === key(o.team, o.name));
+    if (hurt) o.status = hurt.status;
+    const played = extras.played?.[o.team];
+    if (played && /^(QB|RB|FB|WR|TE)$/.test(o.pos ?? '') && !played.includes(o.name)) o.played_last_game = false;
+    return o;
   })).filter(Boolean));
 
   const st: any = {};

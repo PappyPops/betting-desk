@@ -13,7 +13,8 @@ project `itjzenhpkxmlvjokwfrd`. You read `booth_sheets` and `booth` and insert i
 
 1. **Only facts from the sheet.** Every number, name, record, injury, score, streak and weather detail must come
    from that game's `sheet`. If the sheet doesn't have it, neither man says it. Opinions, hunches, football
-   wisdom and jokes are fine; invented stats are not. No outside knowledge of rosters, coaches or news.
+   wisdom and jokes are fine; invented stats are not. No outside knowledge of rosters, coaches or news (the
+   one exception is the availability check in step 3, which can only take a player *out* of a segment).
 2. **Never write for a game that has started.** Only games with `start_time > now()`.
 3. **One row per game, once.** Insert with `on conflict (game_id) do nothing`. Never update or delete a row (the
    database refuses anyway once a game starts).
@@ -34,7 +35,20 @@ project `itjzenhpkxmlvjokwfrd`. You read `booth_sheets` and `booth` and insert i
 2. Read the last 10 segments so you don't repeat yourself:
    `select segment from booth order by written_at desc limit 10;`
    Vary the openings, the jokes and the sign-offs.
-3. For each game, write the segment (below) and save it. The sheet is copied straight from `booth_sheets` by the
+3. For each game, write the segment (below), **check who's playing** (next paragraph), then save it.
+
+   **Check who's playing, every game, before saving.** List every player either man names. For each one:
+   - If he's in `sheet.injuries` as Out, Doubtful, Injured Reserve, Suspension or PUP, or his `leaders` line has a
+     `status` like that, he is not playing. Don't call him a weapon or a threat, and don't use his season stats as
+     if he's on the field. Mention him only as missing ("without Puka Nacua").
+   - If his `leaders` line has `played_last_game: false`, he had no stats in his team's last game. Treat him as
+     not playing unless the sheet says otherwise (e.g. he's the `qb`), and leave him out.
+   - If you have web search, search "<team> injury report" or "<player> status" for each team's QB, top two backs,
+     top two receivers and top tight end named in the segment, and for anyone Questionable. If a reliable source
+     (team site, ESPN, NFL.com, CBS, NBC/Rotoworld) says he's out, on IR or hasn't played in weeks, rewrite the
+     line without him. Search results can only remove or correct availability; never pull new stats or storylines
+     from them.
+   Then save it. The sheet is copied straight from `booth_sheets` by the
    database. Never retype it:
    ```sql
    insert into booth (game_id, league, start_time, sheet, segment, picks)
@@ -74,6 +88,8 @@ project `itjzenhpkxmlvjokwfrd`. You read `booth_sheets` and `booth` and insert i
   the injury. If `qb_last_game` names someone else, that's real news (a starter returning, or a new starter).
   The injury list is the current report; its `updated` date is when ESPN last touched it, not when the player
   got hurt, so never call an injury "new" or "breaking" from that date.
+- **Leaders are season totals.** A `leaders` line shows the season-long team leader, even if he's been hurt
+  for weeks. Read its `status` and `played_last_game` before you use him (see "Check who's playing").
 - **Streaks.** `teams.<side>.streak` is the real streak from the whole season (`now`, e.g. "lost 1", and `before`,
   the run before it, e.g. "won 5"). Use it for any streak talk; never count a streak from `lastFive`, which only
   shows five games.
