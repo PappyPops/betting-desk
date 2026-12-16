@@ -1,4 +1,5 @@
-import { games, api, esc, logo, seg, onSeg, store, pct, line, fmtTime, fmtDay, howTo, wireHow, footNote, clearCache, sgn } from './core.js?v=202612122230';
+import { games, api, esc, logo, seg, onSeg, store, pct, line, fmtTime, fmtDay, howTo, wireHow, footNote, clearCache, sgn } from './core.js?v=202612161934';
+import { ratings, project } from './paintmodel.js?v=202612161934';
 
 // Edges a projection needs over the DraftKings number before it counts as a lock.
 const EDGE = { pre: 5, q1: 6, half: 6, q3: 5 };
@@ -6,30 +7,6 @@ const SPREAD_EDGE = 4;
 const STAGES = [['pre', 'Pregame', 0], ['q1', 'End 1Q', 12], ['half', 'Halftime', 24], ['q3', 'End 3Q', 36]];
 const BE = 110 / 210;
 
-// Team ratings from games played before `t`, weighted toward recent games.
-function ratings(finals, t) {
-  const R = new Map(); let sum = 0, n = 0, hadv = 0;
-  for (const g of finals) {
-    if (new Date(g.start_time).getTime() >= t) break;
-    const hs = g.home_score, as = g.away_score;
-    sum += hs + as; n += 2; hadv += hs - as;
-    for (const [tm, pf, pa] of [[g.home, hs, as], [g.away, as, hs]]) {
-      const r = R.get(tm) ?? { pf: 0, pa: 0, w: 0, gp: 0 };
-      r.pf = r.pf * 0.93 + pf; r.pa = r.pa * 0.93 + pa; r.w = r.w * 0.93 + 1; r.gp++;
-      R.set(tm, r);
-    }
-  }
-  return { R, avg: n ? sum / n : 112, hadv: n ? hadv / (n / 2) : 2 };
-}
-function project(rt, home, away) {
-  const h = rt.R.get(home), a = rt.R.get(away);
-  if (!h || !a || h.gp < 4 || a.gp < 4) return null;
-  // shrink each team toward league average while samples are small
-  const sh = (r, v) => (v / r.w) * (r.gp / (r.gp + 6)) + rt.avg * (6 / (r.gp + 6));
-  const hOff = sh(h, h.pf), hDef = sh(h, h.pa), aOff = sh(a, a.pf), aDef = sh(a, a.pa);
-  const hp = hOff + aDef - rt.avg + rt.hadv / 2, ap = aOff + hDef - rt.avg - rt.hadv / 2;
-  return { hp, ap, total: hp + ap, margin: hp - ap };
-}
 // Projected final from the score after `mins` of 48, leaning more on the live pace as the game goes on.
 function liveProj(pre, ptsNow, mins) {
   const left = Math.max(0, 48 - mins) / 48, done = mins / 48;

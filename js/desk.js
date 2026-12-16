@@ -1,10 +1,11 @@
-import { games, api, esc, logo, line, sgn, odds, pct, fmtTime, fmtDay, footNote, lastSync, ago, clearCache, howTo, wireHow, store, SB_URL, SB_KEY } from './core.js?v=202612122230';
-import { potdCandidate } from './potd.js?v=202612122230';
-import { bestBets, gradeFinal, whyLines } from './bets.js?v=202612122230';
-import { trackBtn } from './mybets.js?v=202612122230';
-import { NEWS } from './news.js?v=202612122230';
+import { games, api, esc, logo, line, sgn, odds, pct, fmtTime, fmtDay, footNote, lastSync, ago, clearCache, howTo, wireHow, store, SB_URL, SB_KEY } from './core.js?v=202612161934';
+import { potdCandidate } from './potd.js?v=202612161934';
+import { bestBets, gradeFinal, whyLines } from './bets.js?v=202612161934';
+import { trackBtn } from './mybets.js?v=202612161934';
+import { NEWS } from './news.js?v=202612161934';
 
 const LG = { nfl: 'NFL', cfb: 'College', nba: 'NBA' };
+const TAKE = { backs: ['Backs it', 'var(--mint)', 'mint'], caution: ['Caution', 'var(--clay)', 'clay'], mixed: ['Mixed', 'var(--gold)', 'gold'] };
 
 export async function render(el, { toolById }) {
   el.innerHTML = '<div class="loading">Setting the desk…</div>';
@@ -122,17 +123,23 @@ async function fillBets(box) {
     const g = hg.get(String(p.espn_id)), f = fin.get(String(p.espn_id)), r = gradeFinal(p, f), c = clvOf(p, f);
     return { p, g, r, u: r ? unitsOf(p, r) : null, c, label: g ? betLabel(p, g) : `${p.market} ${p.line}`, game: g ? `${esc(g.data?.away?.short ?? g.away)} @ ${esc(g.data?.home?.short ?? g.home)}` : '', lg: LGN[g?.league] ?? '' };
   });
+  // how picks do when The Take backs them vs when it urges caution (only once a few are graded)
+  const tk = { backs: { w: 0, l: 0 }, caution: { w: 0, l: 0 }, mixed: { w: 0, l: 0 } };
+  for (const { p, r } of logRows) if (p.take_tone && (r === 'W' || r === 'L')) tk[p.take_tone][r === 'W' ? 'w' : 'l']++;
+  const tkN = Object.values(tk).reduce((a, x) => a + x.w + x.l, 0);
+  const takeRec = tkN >= 3 ? `<div class="stamp" style="margin:6px 0 0">The Take so far: backed ${tk.backs.w}–${tk.backs.l} · caution ${tk.caution.w}–${tk.caution.l} · mixed ${tk.mixed.w}–${tk.mixed.l}. ${tkN < 30 ? 'Too few to mean anything yet.' : ''}</div>` : '';
   const logHtml = logRows.length ? `<details style="margin-top:12px"><summary style="cursor:pointer;font-size:13px;color:var(--gold)">Pick log · ${logRows.length} pick${logRows.length === 1 ? '' : 's'} (newest first)</summary>
     <div style="max-height:${Math.min(logRows.length, 7) * 52 + 36}px;overflow-y:auto;margin-top:8px;border:1px solid var(--line2);border-radius:8px;padding:0 10px"><table class="t" style="width:100%"><tr style="position:sticky;top:0;background:var(--surface)"><th>Day</th><th>Pick</th><th class="r">Close</th><th>Result</th><th class="r">Units</th></tr>
     ${logRows.map(({ p, r, u, c, label, game, lg }) => `<tr><td class="num" style="white-space:nowrap">${esc(new Date(p.day + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }))}</td><td><b>${esc(label)}</b><div class="dim" style="font-size:11.5px">${lg ? lg + ' · ' : ''}${game}</div></td>
       <td class="r num ${c ? (c.pts > 0 ? 'mint' : c.pts < 0 ? 'clay' : 'dim') : 'dim'}" title="Points better (+) or worse (−) than the closing line">${c ? (c.ml ? `${c.pts > 0 ? '+' : ''}${(c.pts * 100).toFixed(1)}%` : `${c.pts > 0 ? '+' : ''}${c.pts.toFixed(1)}`) : '—'}</td>
       <td>${r ? `<span class="chip ${r === 'W' ? 'mint' : r === 'L' ? 'clay' : ''}">${r === 'W' ? 'Won' : r === 'L' ? 'Lost' : 'Push'}</span>` : '<span class="dim">Pending</span>'}</td><td class="r num ${u > 0 ? 'mint' : u < 0 ? 'clay' : ''}">${u === null ? '—' : `${u > 0 ? '+' : ''}${u.toFixed(2)}`}</td></tr>`).join('')}</table></div>
-    <div class="stamp" style="margin:6px 0 0">Each pick is frozen at the number it was first logged. “Close” is how many points better the closing line was than ours; positive is good.</div></details>` : '';
+    <div class="stamp" style="margin:6px 0 0">Each pick is frozen at the number it was first logged. “Close” is how many points better the closing line was than ours; positive is good.</div>${takeRec}</details>` : '';
   const potdHtml = `<div class="card hl" style="margin-bottom:14px;border-width:2px">
       <div class="row" style="justify-content:space-between;font-size:12.5px"><span class="chip gold">Pick of the Day</span><span class="dim">${esc(fmtDay(new Date().toISOString()))}</span></div>
       ${potdBet && potdG ? `<div class="dim" style="font-size:13px;margin-top:8px">${LGN[potdG.league] ?? potdG.league} · ${esc(potdG.data?.away?.short ?? potdG.away)} @ ${esc(potdG.data?.home?.short ?? potdG.home)} · ${esc(fmtDay(potdG.start_time))} ${esc(fmtTime(potdG.start_time))}</div>
         <div class="disp" style="font-size:30px;margin:2px 0 4px">${esc(betLabel(potdBet, potdG))} ${potdRes ? `<span class="chip ${potdRes === 'W' ? 'mint' : potdRes === 'L' ? 'clay' : ''}">${potdRes === 'W' ? 'Won' : potdRes === 'L' ? 'Lost' : 'Push'}</span>` : ''}</div>
         <div style="font-size:13.5px;margin-top:8px"><b>Why:</b>${(potdBet.why ? potdBet.why.split('\n') : [potdBet.sources ?? '']).map((x) => `<div style="margin-top:3px">• ${esc(x)}</div>`).join('')}</div>
+        ${potdBet.take ? `<div style="font-size:13.5px;margin-top:10px;padding:9px 11px;border-radius:10px;background:var(--surface2);border-left:3px solid ${TAKE[potdBet.take_tone]?.[1] ?? 'var(--line2)'}"><div class="row" style="gap:8px;align-items:center"><b>The Take</b><span class="chip ${TAKE[potdBet.take_tone]?.[2] ?? ''}">${esc(TAKE[potdBet.take_tone]?.[0] ?? '')}</span></div><div style="margin-top:5px;line-height:1.45">${esc(potdBet.take)}</div><div class="stamp" style="margin:5px 0 0">Researched and written before ${potdG.league === 'nba' || potdG.league === 'cbb' ? 'tip' : 'kickoff'} (${esc(fmtTime(potdBet.take_at))}). It explains the pick; it never changes it.</div></div>` : todayRow && !potdRes ? '<div class="dim" style="font-size:12.5px;margin-top:8px">The Take (a researched case for or against this pick) posts late morning.</div>' : ''}
         <div class="stamp" style="margin:6px 0 0">${todayRow ? `Frozen ${esc(fmtTime(todayRow.frozen_at))} at this number. One pick a day, the strongest best bet starting in the next 30 hours.` : 'Freezes the moment this page logs it. One pick a day.'}</div>`
       : `<div class="disp" style="font-size:22px;margin:8px 0 4px">No pick today</div><div class="dim" style="font-size:13px">Nothing clears the best-bet bar for a game in the next 30 hours. Passing is part of the record.</div>`}
       <div class="grid g4" style="margin-top:12px">

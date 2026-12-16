@@ -1,10 +1,11 @@
 // Best bets: every tool's current reads on the same games, weighted by how each tool has actually done on games
 // it hadn't seen yet. A source with no record, or a record under break-even, gets no weight.
-import { api, apiAll, games, JUICE_MIN } from './core.js?v=202612122230';
-import { matrixData } from './matrix.js?v=202612122230';
-import { RESEARCH, BREAK_EVEN } from './research.js?v=202612122230';
-import { CUTS, grade as cutGrade } from './linelife.js?v=202612122230';
-import { flagNow, loadFlags, gradeFlags, historyNote } from './moves.js?v=202612122230';
+import { api, apiAll, games, JUICE_MIN } from './core.js?v=202612161934';
+import { matrixData } from './matrix.js?v=202612161934';
+import { RESEARCH, BREAK_EVEN } from './research.js?v=202612161934';
+import { CUTS, grade as cutGrade } from './linelife.js?v=202612161934';
+import { flagNow, loadFlags, gradeFlags, historyNote } from './moves.js?v=202612161934';
+import { ratings, project, paintBook, PAINT_PRE_EDGE } from './paintmodel.js?v=202612161934';
 
 const BE = 110 / 210;
 const K = 150; // shrink each record toward break-even as if it had 150 more games at exactly break-even
@@ -26,7 +27,9 @@ function gradeFinal(b, g) {
 export function whyLines(b) {
   const rec = (x) => `${x.w}–${x.l}`;
   const lines = b.srcs.map((x) => {
-    if (x.id.startsWith('juice-')) return `Most of the money is on this side while most of the public tickets are on the other. ${x.name.replace('The Juice: ', '')} reads like this are ${rec(x)} so far.`;
+    if (x.id.startsWith('juice-')) { const [, lg] = x.name.match(/^The Juice: (.+?) \(/) ?? [, '']; return x.kind === 'gold'
+      ? `Most of the money is on this side while most of the public tickets are on the other. It is this game’s gold read on The Juice; ${lg} gold reads are ${rec(x)} so far.`
+      : `Most of the money is on this side while most of the public tickets are on the other. It is a second read on The Juice (the game’s gold read is a different bet); ${lg} second reads are ${rec(x)} so far.`; }
     if (x.id.startsWith('capn-sharp')) return `${x.count ?? 3}+ handicappers who have been winning in this sport are on this side (stacks like it are ${rec(x)}).`;
     if (x.id.startsWith('capn-')) return `${x.count ?? 3} handicappers are on this side (stacks like it are ${rec(x)}).`;
     if (x.id.startsWith('matrix-')) return `It fits situational ideas that are still holding up on new games.`;
@@ -35,9 +38,15 @@ export function whyLines(b) {
     return `${x.name} (${x.note}).`;
   });
   if (b.against?.length) lines.push(`Against it: ${b.against.map((x) => x.short).join(', ')} take the other side.`);
+  if (b.paint) { const p = b.paint, rp = `its pregame picks are ${p.w}–${p.l} this season`, pt = p.total.toFixed(1);
+    lines.push(Math.abs(p.total - p.line) < PAINT_PRE_EDGE ? `Other tools: In the Paint projects ${pt}, too close to ${p.line} to lean either way (it needs ${PAINT_PRE_EDGE}+ points).`
+      : `Other tools: In the Paint projects ${pt}, a lean to the ${p.total > p.line ? 'over' : 'under'} (${(p.total > p.line) === (b.side === 'over') ? 'agrees' : 'disagrees'}), but ${rp}, so it doesn’t count toward the score.`); }
   return lines;
 }
 export { gradeFinal };
+// when scores tie, the bet whose backing has the larger record wins (gold reads before second reads); then the earlier game
+const backing = (b) => Math.max(...b.srcs.map((s) => s.w + s.l));
+export const byStrength = (a, b) => b.score - a.score || backing(b) - backing(a) || new Date(a.g.start_time) - new Date(b.g.start_time) || String(a.gid).localeCompare(String(b.gid));
 
 export async function bestBets() {
   const now = Date.now();
@@ -95,15 +104,16 @@ export async function bestBets() {
     const fin = new Map();
     for (let i = 0; i < ids.length; i += 150) for (const g of await api(`games?select=id,state,home_score,away_score&id=in.(${ids.slice(i, i + 150).join(',')})`, { ttl: 600_000 })) fin.set(String(g.id), g);
     const side = (b) => b.market === 'tot' ? (b.side === 'a' ? 'over' : 'under') : b.side === 'a' ? 'away' : 'home';
-    for (const b of juiceDone) { if (b.market === 'ml') continue; const r = gradeFinal({ market: b.market, side: side(b), line: b.line }, fin.get(String(b.espn_id))); bump(`${b.league}|${b.market}`, r); }
+    for (const b of juiceDone) { if (b.market === 'ml') continue; const r = gradeFinal({ market: b.market, side: side(b), line: b.line }, fin.get(String(b.espn_id))); bump(`${b.league}|${b.market}|${b.is_top ? 'gold' : 'second'}`, r); }
     const GN = { nfl: 'NFL', cfb: 'college', nba: 'NBA' }, MN = { sp: 'sides', tot: 'totals' };
     const srcs = new Map();
-    for (const [k, { w, l }] of rec) { const [lg, mk] = k.split('|'); const src = { id: `juice-${k}`, name: `The Juice: ${GN[lg] ?? lg} ${MN[mk] ?? mk}`, short: 'The Juice', w, l, edge: edgeOf(w, l), note: `${GN[lg] ?? lg} ${MN[mk] ?? mk} locked reads ${w}–${l}` }; srcs.set(k, src); sources.push(src); }
+    // a game's gold read (its strongest) and its second reads are different kinds, each judged on its own record (as on The Juice page)
+    for (const [k, { w, l }] of rec) { const [lg, mk, kind] = k.split('|'); const src = { id: `juice-${k}`, name: `The Juice: ${GN[lg] ?? lg} ${MN[mk] ?? mk} (${kind} reads)`, short: 'The Juice', kind, w, l, edge: edgeOf(w, l), note: `${GN[lg] ?? lg} ${MN[mk] ?? mk} ${kind} reads ${w}–${l}` }; srcs.set(k, src); sources.push(src); }
     // only reads on games with enough bets to trust the split (see JUICE_MIN)
     const vol = new Map();
     const aids = [...new Set(juiceOpen.map((b) => b.action_id))];
     for (let i = 0; i < aids.length; i += 150) for (const s of await api(`splits_latest?select=action_id,num_bets&action_id=in.(${aids.slice(i, i + 150).join(',')})`, { ttl: 60_000 })) vol.set(String(s.action_id), s.num_bets ?? 0);
-    for (const b of juiceOpen) if (b.market !== 'ml' && (vol.get(String(b.action_id)) ?? 0) >= JUICE_MIN.play) { const src = srcs.get(`${b.league}|${b.market}`); if (src) add(src, b.espn_id, b.market, side(b)); }
+    for (const b of juiceOpen) if (b.market !== 'ml' && (vol.get(String(b.action_id)) ?? 0) >= JUICE_MIN.play) { const src = srcs.get(`${b.league}|${b.market}|${b.is_top ? 'gold' : 'second'}`); if (src) add(src, b.espn_id, b.market, side(b)); }
   }
   // 5. Cap'n Cash: three or more handicappers on the same side, judged on settled stacks
   {
@@ -154,6 +164,12 @@ export async function bestBets() {
     if (ln === null || ln === undefined || Number.isNaN(ln)) continue;
     out.push({ ...b, g, line: ln, score, against, be: b.market === 'teaser' ? BREAK_EVEN.teaser : BE, tier: score >= 0.025 ? 'best' : 'lean' });
   }
-  out.sort((a, b) => b.score - a.score);
+  out.sort(byStrength);
+  // In the Paint's pregame projection beside every NBA total, so Today can say what it thinks (it has no winning record, so no weight)
+  if (out.some((b) => b.g.league === 'nba' && b.market === 'tot')) {
+    const finals = (await games({ league: 'nba', from: '2026-10-01', ttl: 300_000 })).filter((g) => g.state === 'post' && g.home_score !== null).sort((a, b) => new Date(a.start_time) - new Date(b.start_time));
+    const rt = ratings(finals, now), book = paintBook(finals);
+    for (const b of out) if (b.g.league === 'nba' && b.market === 'tot') { const pr = project(rt, b.g.home, b.g.away); if (pr) b.paint = { total: pr.total, line: b.line, ...book }; }
+  }
   return { bets: out, sources: sources.sort((a, b) => b.edge - a.edge) };
 }

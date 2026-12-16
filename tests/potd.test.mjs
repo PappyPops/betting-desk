@@ -18,3 +18,8 @@ test('leans, teasers, started games and games over 30 hours out never qualify', 
   const bets = [bet('l', 9, { tier: 'lean' }), bet('t', 9, { market: 'teaser' }), bet('s', 9, { g: { start_time: '2026-12-10T14:00:00Z' } }), bet('f', 9, { g: { start_time: '2026-12-12T00:00:00Z' } })];
   assert.equal(potdCandidate(bets, NOW, new Set()), null);
 });
+test('a tie goes to the bet backed by the larger record, not list order', () => {
+  const small = bet('second', 0.0288, { srcs: [{ w: 15, l: 11 }] }), big = bet('gold', 0.0288, { srcs: [{ w: 28, l: 16 }] });
+  assert.equal(potdCandidate([small, big], NOW, new Set()).gid, 'gold');
+  assert.equal(potdCandidate([big, small], NOW, new Set()).gid, 'gold');
+});
