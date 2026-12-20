@@ -53,7 +53,7 @@ test('sheet: Juice read only at 2,500+ bets', () => {
 });
 test('sheet: news keeps only headlines about these teams', () => {
   const s = buildSheet(nfl, g(), {});
-  for (const h of s.news ?? []) assert.match(h, /Texans|Commanders|Houston|Washington/);
+  for (const n of s.news ?? []) assert.match(n.headline, /Texans|Commanders|Houston|Washington/);
 });
 test('sheet: college ranks and neutral site', () => {
   const s = buildSheet(cfb, g({ league: 'cfb', id: '401869534', away: 'UCLA', home: 'IU' }), {});
@@ -72,7 +72,7 @@ test('sheet: a headline about another team that shares a word is dropped', () =>
   const x = structuredClone(nfl);
   x.header.competitions[0].competitors.find((c) => c.homeAway === 'home').team.displayName = 'New York Jets';
   x.news.articles = [{ headline: "New guy on the scene: Who is Steelers' Max Hurleman?" }, { headline: 'Texans rally late' }, { headline: 'Jets name new starter' }, { headline: 'Inside the New York locker room' }];
-  assert.deepEqual(buildSheet(x, g(), {}).news, ['Texans rally late', 'Jets name new starter', 'Inside the New York locker room']);
+  assert.deepEqual(buildSheet(x, g(), {}).news.map((n) => n.headline), ['Texans rally late', 'Jets name new starter', 'Inside the New York locker room']);
 });
 test('sheet: Juice moneyline read carries its odds and line-move flag', () => {
   const s = buildSheet(nfl, g(), { juice: { market: 'ml', side: 'h', line: 0, odds: 145, money: 40, tix: 20, rlm: true, num_bets: 9000 } });
@@ -177,4 +177,15 @@ test('playedNames: everyone with a stat line for that team', () => {
   ] } };
   assert.deepEqual(playedNames(box, 'LAR').sort(), ['Blake Corum', 'Davis Allen']);
   assert.equal(playedNames(box, 'NYG'), undefined);
+});
+
+// Dec 19: "Why the Bills traded for DJ Moore ahead of..." was read as a fresh trade; Moore had been a Bill all season.
+// A headline alone can't say when something happened, so each one carries its publish date and ESPN's summary line.
+test('sheet: each headline carries its publish date and summary', () => {
+  const x = structuredClone(nfl);
+  x.news.articles = [{ headline: 'Why the Texans traded for a receiver', published: '2026-12-18T14:00:00Z', description: 'He arrived in March and leads the team in catches.' },
+    { headline: 'Texans rally late' }];
+  const n = buildSheet(x, g(), {}).news;
+  assert.deepEqual(n[0], { headline: 'Why the Texans traded for a receiver', published: '2026-12-18', summary: 'He arrived in March and leads the team in catches.' });
+  assert.deepEqual(n[1], { headline: 'Texans rally late' });
 });

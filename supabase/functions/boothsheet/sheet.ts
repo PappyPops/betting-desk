@@ -145,7 +145,13 @@ export function buildSheet(summary: any, game: any, extras: any = {}) {
   const p = summary?.predictor;
   if (p?.homeTeam?.gameProjection && p?.awayTeam?.gameProjection) s.espnWinPct = { away: Number(p.awayTeam.gameProjection), home: Number(p.homeTeam.gameProjection) };
 
-  put(s, 'news', (summary?.news?.articles ?? []).map((a: any) => a.headline).filter((h: string) => h && about(h)).slice(0, 5));
+  // a headline can't say when something happened ("Why the Bills traded for DJ Moore" was a March trade), so each
+  // carries its publish date and ESPN's one-line summary
+  put(s, 'news', (summary?.news?.articles ?? []).filter((a: any) => a?.headline && about(a.headline)).slice(0, 5).map((a: any) => {
+    const o: any = { headline: a.headline };
+    put(o, 'published', a.published ? String(a.published).slice(0, 10) : undefined); put(o, 'summary', a.description || undefined);
+    return o;
+  }));
 
   const desk: any = {};
   const j = extras.juice;

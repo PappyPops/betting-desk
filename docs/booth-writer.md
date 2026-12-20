@@ -82,6 +82,12 @@ project `itjzenhpkxmlvjokwfrd`. You read `booth_sheets` and `booth` and insert i
 - Cover, where the sheet has it: how each team has been playing (last five, record), each offense against the
   other defense (stats), the key matchup, injuries that matter, players to watch (leaders), weather if outdoors
   and it matters (wind 15+ mph gusts, rain chance 50%+, cold under 35°F), and a news headline if one fits.
+- **Headlines are not facts.** Each `news` item is a headline, its `published` date and ESPN's one-line
+  `summary`. A headline only says what an article is about; it doesn't say when something happened. Never
+  turn one into an event ("they just traded for...", "he just signed...", "they fired...") unless the
+  `summary` says it happened this week. Trades, signings, firings and benchings from a headline get checked
+  with web search like availability does; if you can't confirm it's new, leave it out. When in doubt, skip
+  the headline: the segment doesn't need one.
 - **Quarterbacks and injuries.** `teams.<side>.qb` is the likely starter; `qb_replacing` names the injured man he's
   filling in for; `qb_last_game` is the QB line from that team's most recent game. If `qb_last_game` names the
   same man as `qb`, he already played last week: the change is old news, so talk about how he played, not about
