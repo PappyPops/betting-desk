@@ -23,3 +23,14 @@ test('a tie goes to the bet backed by the larger record, not list order', () => 
   assert.equal(potdCandidate([small, big], NOW, new Set()).gid, 'gold');
   assert.equal(potdCandidate([big, small], NOW, new Set()).gid, 'gold');
 });
+
+// Dec 24: picks locked 25+ hours early went 1-3 (they miss the morning's injury news). Only the game's own day counts,
+// from 6 AM Central.
+test('a game on tomorrow\'s date never qualifies today, even inside 30 hours', () => {
+  assert.equal(potdCandidate([bet('n', 9, { g: { start_time: '2026-12-11T18:00:00Z' } })], NOW, new Set()), null);
+});
+test('on game day it qualifies from 6 AM Central, not before', () => {
+  const b = [bet('n', 9, { g: { start_time: '2026-12-11T18:00:00Z' } })];
+  assert.equal(potdCandidate(b, Date.parse('2026-12-11T11:30:00Z'), new Set()), null); // 5:30 AM CT
+  assert.equal(potdCandidate(b, Date.parse('2026-12-11T12:00:00Z'), new Set()).gid, 'n'); // 6:00 AM CT
+});

@@ -1,9 +1,9 @@
-import { games, api, esc, logo, line, sgn, odds, pct, fmtTime, fmtDay, footNote, lastSync, ago, clearCache, howTo, wireHow, store, SB_URL, SB_KEY } from './core.js?v=202612241448';
-import { potdCandidate } from './potd.js?v=202612241448';
-import { latestCard as newsCard } from './btl.js?v=202612241448';
-import { bestBets, gradeFinal, whyLines } from './bets.js?v=202612241448';
-import { trackBtn } from './mybets.js?v=202612241448';
-import { NEWS } from './news.js?v=202612241448';
+import { games, api, esc, logo, line, sgn, odds, pct, fmtTime, fmtDay, footNote, lastSync, ago, clearCache, howTo, wireHow, store, SB_URL, SB_KEY } from './core.js?v=202612241548';
+import { potdCandidate } from './potd.js?v=202612241548';
+import { latestCard as newsCard } from './btl.js?v=202612241548';
+import { bestBets, gradeFinal, whyLines } from './bets.js?v=202612241548';
+import { trackBtn } from './mybets.js?v=202612241548';
+import { NEWS } from './news.js?v=202612241548';
 
 const LG = { nfl: 'NFL', cfb: 'College', nba: 'NBA' };
 const TAKE = { backs: ['Backs it', 'var(--mint)', 'mint'], caution: ['Caution', 'var(--clay)', 'clay'], mixed: ['Mixed', 'var(--gold)', 'gold'] };
@@ -144,8 +144,8 @@ async function fillBets(box) {
         <div class="disp" style="font-size:30px;margin:2px 0 4px">${esc(betLabel(potdBet, potdG))} ${potdRes ? `<span class="chip ${potdRes === 'W' ? 'mint' : potdRes === 'L' ? 'clay' : ''}">${potdRes === 'W' ? 'Won' : potdRes === 'L' ? 'Lost' : 'Push'}</span>` : ''}</div>
         <div style="font-size:13.5px;margin-top:8px"><b>Why:</b>${(potdBet.why ? potdBet.why.split('\n') : [potdBet.sources ?? '']).map((x) => `<div style="margin-top:3px">• ${esc(x)}</div>`).join('')}</div>
         ${potdBet.take ? `<div style="font-size:13.5px;margin-top:10px;padding:9px 11px;border-radius:10px;background:var(--surface2);border-left:3px solid ${TAKE[potdBet.take_tone]?.[1] ?? 'var(--line2)'}"><div class="row" style="gap:8px;align-items:center"><b>The Take</b><span class="chip ${TAKE[potdBet.take_tone]?.[2] ?? ''}">${esc(TAKE[potdBet.take_tone]?.[0] ?? '')}</span></div><div style="margin-top:5px;line-height:1.45">${esc(potdBet.take)}</div><div class="stamp" style="margin:5px 0 0">Researched and written before ${potdG.league === 'nba' || potdG.league === 'cbb' ? 'tip' : 'kickoff'} (${esc(fmtTime(potdBet.take_at))}). It explains the pick; it never changes it.</div></div>` : todayRow && !potdRes ? '<div class="dim" style="font-size:12.5px;margin-top:8px">The Take (a researched case for or against this pick) posts late morning.</div>' : ''}
-        <div class="stamp" style="margin:6px 0 0">${todayRow ? `Frozen ${esc(fmtTime(todayRow.frozen_at))} at this number. One pick a day, the strongest best bet starting in the next 30 hours.` : 'Freezes the moment this page logs it. One pick a day.'}</div>`
-      : `<div class="disp" style="font-size:22px;margin:8px 0 4px">No pick today</div><div class="dim" style="font-size:13px">Nothing clears the best-bet bar for a game in the next 30 hours. Passing is part of the record.</div>`}
+        <div class="stamp" style="margin:6px 0 0">${todayRow ? `Frozen ${esc(fmtTime(todayRow.frozen_at))} at this number. One pick a day: the strongest best bet on a game later today, picked from 6 AM Central.` : 'Freezes the moment this page logs it. One pick a day.'}</div>`
+      : `<div class="disp" style="font-size:22px;margin:8px 0 4px">No pick today</div><div class="dim" style="font-size:13px">Nothing clears the best-bet bar for a game later today (picks are made from 6 AM Central on game day). Passing is part of the record.</div>`}
       <div class="grid g4" style="margin-top:12px">
         <div class="stat"><div class="k">Record</div><div class="v num">${rt(pr)}</div><div class="s">${pct(rp(pr), 1)} · since Dec 3, 2026</div></div>
         <div class="stat"><div class="k">Units</div><div class="v num ${pr.u > 0 ? 'mint' : pr.u < 0 ? 'clay' : ''}">${pr.u >= 0 ? '+' : ''}${pr.u.toFixed(2)}</div><div class="s">1 unit per pick, −110 spreads/totals</div></div>
@@ -173,7 +173,7 @@ async function fillBets(box) {
     <p class="stamp" style="margin-top:0">Logged at the line shown when the page is opened before kickoff and frozen at kickoff. Record started Nov 16, 2026.</p>
     ${straight.length ? `<div class="grid g3">${straight.map(card).join('')}</div>` : '<div class="empty">Nothing clears the bar right now. That happens; no bet is a fine bet.</div>'}
     ${legs.length ? `<div class="sec"><h2 style="font-size:20px">Teaser legs</h2><p class="sub">${legs.length >= 2 ? `Pair any two as a 6-point, 2-team teaser at −110 (each leg needs 72.4%).` : 'One qualifying leg so far; it needs a partner for a 2-team teaser.'}</p><div class="grid g3">${legs.map(card).join('')}</div></div>` : ''}
-    ${(() => { if (store.get('how:bets', null) === null) store.set('how:bets', false); return ''; })()}${howTo('How the weights work', `<p>Each tool is scored on games it hadn’t seen: research systems on seasons after they were published, Matrix systems on games after they were found, Line Life rules on 2014–2025, The Juice and Cap’n Cash on their own graded reads. Each record is pulled toward break-even as if it had 150 more games at exactly break-even, so a hot 20-game start barely counts. A bet’s strength is its best tool in full, plus a quarter of each other tool that agrees, minus any tool on the other side. 2.5+ points over break-even is a best bet; 1 to 2.5 is a lean.</p>
+    ${(() => { if (store.get('how:bets', null) === null) store.set('how:bets', false); return ''; })()}${howTo('How the weights work', `<p>Each tool is scored on games it hadn’t seen: research systems on seasons after they were published, Matrix systems on games after they were found, Line Life rules on 2014–2025, The Juice and Cap’n Cash on their own graded reads. Each record is pulled toward break-even as if it had 150 more games at exactly break-even, so a hot 20-game start barely counts. A bet’s strength is its best tool in full, plus a quarter of each other tool that agrees, minus any tool on the other side. Cap’n Cash and its sharp side are the same handicappers, so they count once, and the sharp side can’t outweigh the plain 3+ stacks until it has 100 graded stacks. A tool whose bets have lost to the closing line more often than they beat it, on 20+ lines that moved, has its weight halved. 2.5+ points over break-even is a best bet; 1 to 2.5 is a lean.</p>
       <table class="t" style="margin-top:8px"><tr><th>Tool</th><th class="r">Record it’s judged on</th><th class="r">Weight</th></tr>${sources.map((x) => `<tr><td>${esc(x.name)}</td><td class="r num">${x.w + x.l ? `${x.w}–${x.l}` : '—'}</td><td class="r num ${x.edge > 0 ? 'mint' : 'dim'}">${x.edge > 0 ? '+' + (x.edge * 100).toFixed(1) + ' pts' : 'none'}</td></tr>`).join('')}
       <tr><td>In the Paint pregame totals</td><td class="r num">see its page</td><td class="r num dim">none (under break-even)</td></tr><tr><td>Redzone touchdown model</td><td class="r num">—</td><td class="r num dim">no free prop prices to bet against</td></tr></table>`, 'bets')}`;
   wireHow(box);
