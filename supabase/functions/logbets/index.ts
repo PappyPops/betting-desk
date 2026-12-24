@@ -26,7 +26,7 @@ Deno.serve(async (req) => {
       : sp === null ? null : (b.side === 'home' ? sp : -sp) + (b.market === 'teaser' ? 6 : 0);
     if (line === null || line === undefined) continue;
     rows.push({ id: `${g.id}|${b.market}|${b.side}`, espn_id: String(g.id), league: g.league, start_time: g.start_time, market: b.market, side: b.side, line,
-      score: Number.isFinite(Number(b.score)) ? Number(b.score) : null, tier: b.tier === 'best' ? 'best' : 'lean', sources: String(b.sources ?? '').slice(0, 300), updated_at: new Date().toISOString() });
+      score: Number.isFinite(Number(b.score)) ? Number(b.score) : null, tier: b.tier === 'best' ? 'best' : 'lean', stars: [1, 2, 3, 4, 5].includes(Number(b.stars)) ? Number(b.stars) : null, sources: String(b.sources ?? '').slice(0, 300), updated_at: new Date().toISOString() });
   }
   // drop not-yet-started bets that are no longer on the list (only within the window the page looks at)
   const horizon = new Date(now + 8 * 86400e3).toISOString();
@@ -36,14 +36,14 @@ Deno.serve(async (req) => {
   if (body?.complete === true && drop.length) await sb.from('best_bets').delete().in('id', drop);
   if (rows.length) await sb.from('best_bets').upsert(rows, { onConflict: 'id' });
   // Pick of the Day: the first qualifying pick posted for an Eastern-time day is frozen (later calls can't swap it).
-  // It must be a best-tier straight bet that is in this saved list, on a game that hasn't started.
+  // It must be a straight bet (best or lean, with its 1-5 stars) that is in this saved list, on a game that hasn't started.
   let potd = false;
   const pk = body?.potd;
   if (pk && /^\d{6,12}$/.test(String(pk.espn_id))) {
     const r: any = rows.find((x) => x.espn_id === String(pk.espn_id) && x.market === pk.market && x.side === pk.side);
-    if (r && r.tier === 'best' && r.market !== 'teaser') {
+    if (r && r.market !== 'teaser') {
       const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date(now));
-      const { error } = await sb.from('potd').upsert({ day, espn_id: r.espn_id, league: r.league, start_time: r.start_time, market: r.market, side: r.side, line: r.line, score: r.score, sources: r.sources, why: typeof pk.why === 'string' ? pk.why.slice(0, 700) : null }, { onConflict: 'day', ignoreDuplicates: true });
+      const { error } = await sb.from('potd').upsert({ day, espn_id: r.espn_id, league: r.league, start_time: r.start_time, market: r.market, side: r.side, line: r.line, score: r.score, sources: r.sources, stars: r.stars, why: typeof pk.why === 'string' ? pk.why.slice(0, 700) : null }, { onConflict: 'day', ignoreDuplicates: true });
       potd = !error;
     }
   }

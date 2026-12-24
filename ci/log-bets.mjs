@@ -28,7 +28,7 @@ const cand = potdCandidate(bets, now, new Set(used.map((p) => String(p.espn_id))
 const body = {
   complete: true,
   potd: cand ? { espn_id: cand.gid, market: cand.market, side: cand.side, why: whyLines(cand).join('\n') } : undefined,
-  bets: bets.map((b) => ({ espn_id: b.gid, market: b.market, side: b.side, score: b.score.toFixed(4), tier: b.tier, sources: b.srcs.map((x) => x.short).join(', ') })),
+  bets: bets.map((b) => ({ espn_id: b.gid, market: b.market, side: b.side, score: b.score.toFixed(4), tier: b.tier, stars: b.stars, sources: b.srcs.map((x) => x.short).join(', ') })),
 };
 // refuse to wipe the saved list if scoring returned nothing because a source failed to load
 if (!sources.length) { console.error('no sources loaded; not logging'); process.exit(1); }

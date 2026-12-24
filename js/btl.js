@@ -2,8 +2,8 @@
 // his team's line at that moment against the line now, so you can see whether the books have caught up. Alerts come
 // from the news_alerts table (a trigger on the hourly nfl_status refresh, late-news overrides included) and are
 // graded after kickoff on whether the closing line moved the way the news said it should.
-import { api, esc, line, fmtTime, fmtDay, ago, howTo, wireHow, footNote } from './core.js?v=202612241548';
-import { teamSpread, alertState, collapse, record } from './beforeline.js?v=202612241548';
+import { api, esc, line, fmtTime, fmtDay, ago, howTo, wireHow, footNote } from './core.js?v=202612241720';
+import { teamSpread, alertState, collapse, record } from './beforeline.js?v=202612241720';
 
 const ROLE = { QB1: 'starting QB', RB1: 'lead back', RB2: 'No. 2 back', WR1: 'top receiver', WR2: 'No. 2 receiver', TE1: 'starting tight end' };
 

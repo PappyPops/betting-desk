@@ -14,9 +14,18 @@ test('skips a game that was already a Pick of the Day and takes the next best', 
 test('no pick when the only qualifying game was already used', () => {
   assert.equal(potdCandidate([bet('b', 3)], NOW, new Set(['b'])), null);
 });
-test('leans, teasers, started games and games over 30 hours out never qualify', () => {
-  const bets = [bet('l', 9, { tier: 'lean' }), bet('t', 9, { market: 'teaser' }), bet('s', 9, { g: { start_time: '2026-12-10T14:00:00Z' } }), bet('f', 9, { g: { start_time: '2026-12-12T00:00:00Z' } })];
+test('teasers, started games and games over 30 hours out never qualify', () => {
+  const bets = [bet('t', 9, { market: 'teaser' }), bet('s', 9, { g: { start_time: '2026-12-10T14:00:00Z' } }), bet('f', 9, { g: { start_time: '2026-12-12T00:00:00Z' } })];
   assert.equal(potdCandidate(bets, NOW, new Set()), null);
+});
+// Dec 24: a pick every day there's a read. A lean can be the Pick of the Day; its stars say how strong it is.
+test('a lean is the Pick of the Day when nothing stronger is on today\'s slate', () => {
+  assert.equal(potdCandidate([bet('l', 0.017, { tier: 'lean' })], NOW, new Set()).gid, 'l');
+});
+test('more stars beat a higher score: two different tools agreeing outranks one', () => {
+  const one = bet('one', 0.035, { srcs: [{ id: 'juice', edge: 0.035 }] });
+  const two = bet('two', 0.03, { srcs: [{ id: 'juice', edge: 0.024 }, { id: 'capn-nfl', fam: 'capn-nfl', edge: 0.017 }] });
+  assert.equal(potdCandidate([one, two], NOW, new Set()).gid, 'two');
 });
 test('a tie goes to the bet backed by the larger record, not list order', () => {
   const small = bet('second', 0.0288, { srcs: [{ w: 15, l: 11 }] }), big = bet('gold', 0.0288, { srcs: [{ w: 28, l: 16 }] });

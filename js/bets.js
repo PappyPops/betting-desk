@@ -1,11 +1,12 @@
 // Best bets: every tool's current reads on the same games, weighted by how each tool has actually done on games
 // it hadn't seen yet. A source with no record, or a record under break-even, gets no weight.
-import { api, apiAll, games, JUICE_MIN } from './core.js?v=202612241548';
-import { matrixData } from './matrix.js?v=202612241548';
-import { RESEARCH, BREAK_EVEN } from './research.js?v=202612241548';
-import { CUTS, grade as cutGrade } from './linelife.js?v=202612241548';
-import { flagNow, loadFlags, gradeFlags, historyNote } from './moves.js?v=202612241548';
-import { ratings, project, paintBook, PAINT_PRE_EDGE } from './paintmodel.js?v=202612241548';
+import { api, apiAll, games, JUICE_MIN } from './core.js?v=202612241720';
+import { matrixData } from './matrix.js?v=202612241720';
+import { RESEARCH, BREAK_EVEN } from './research.js?v=202612241720';
+import { CUTS, grade as cutGrade } from './linelife.js?v=202612241720';
+import { flagNow, loadFlags, gradeFlags, historyNote } from './moves.js?v=202612241720';
+import { ratings, project, paintBook, PAINT_PRE_EDGE } from './paintmodel.js?v=202612241720';
+import { starsOf } from './stars.js?v=202612241720';
 
 const BE = 110 / 210;
 const K = 150; // shrink each record toward break-even as if it had 150 more games at exactly break-even
@@ -184,7 +185,9 @@ export async function bestBets() {
     if (score < 0.01) continue;
     const ln = b.market === 'tot' ? Number(g.total) : b.market === 'ml' ? (b.side === 'home' ? g.ml_home : g.ml_away) : g.spread_home === null ? null : (b.side === 'home' ? Number(g.spread_home) : -Number(g.spread_home)) + (b.market === 'teaser' ? 6 : 0);
     if (ln === null || ln === undefined || Number.isNaN(ln)) continue;
-    out.push({ ...b, g, line: ln, score, against, be: b.market === 'teaser' ? BREAK_EVEN.teaser : BE, tier: score >= 0.025 ? 'best' : 'lean' });
+    const nb = { ...b, g, line: ln, score, against, be: b.market === 'teaser' ? BREAK_EVEN.teaser : BE, tier: score >= 0.025 ? 'best' : 'lean' };
+    nb.stars = starsOf(nb);
+    out.push(nb);
   }
   out.sort(byStrength);
   // In the Paint's pregame projection beside every NBA total, so Today can say what it thinks (it has no winning record, so no weight)
