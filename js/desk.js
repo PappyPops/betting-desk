@@ -1,8 +1,9 @@
-import { games, api, esc, logo, line, sgn, odds, pct, fmtTime, fmtDay, footNote, lastSync, ago, clearCache, howTo, wireHow, store, SB_URL, SB_KEY } from './core.js?v=202612180107';
-import { potdCandidate } from './potd.js?v=202612180107';
-import { bestBets, gradeFinal, whyLines } from './bets.js?v=202612180107';
-import { trackBtn } from './mybets.js?v=202612180107';
-import { NEWS } from './news.js?v=202612180107';
+import { games, api, esc, logo, line, sgn, odds, pct, fmtTime, fmtDay, footNote, lastSync, ago, clearCache, howTo, wireHow, store, SB_URL, SB_KEY } from './core.js?v=202612241448';
+import { potdCandidate } from './potd.js?v=202612241448';
+import { latestCard as newsCard } from './btl.js?v=202612241448';
+import { bestBets, gradeFinal, whyLines } from './bets.js?v=202612241448';
+import { trackBtn } from './mybets.js?v=202612241448';
+import { NEWS } from './news.js?v=202612241448';
 
 const LG = { nfl: 'NFL', cfb: 'College', nba: 'NBA' };
 const TAKE = { backs: ['Backs it', 'var(--mint)', 'mint'], caution: ['Caution', 'var(--clay)', 'clay'], mixed: ['Mixed', 'var(--gold)', 'gold'] };
@@ -41,6 +42,7 @@ export async function render(el, { toolById }) {
     <div class="row" style="justify-content:space-between;margin-top:8px">${`<span class="team">${logo(g.data.away)}<span>${esc(g.data.away.short)}</span></span>`}<b class="disp num" style="font-size:22px">${g.away_score ?? 0}</b></div>
     <div class="row" style="justify-content:space-between">${`<span class="team">${logo(g.data.home)}<span>${esc(g.data.home.short)}</span></span>`}<b class="disp num" style="font-size:22px">${g.home_score ?? 0}</b></div>
     ${(g.close_spread_home ?? g.spread_home) !== null ? `<div class="dim" style="font-size:12px;margin-top:6px">Closed ${esc(g.data.home.abbr)} ${line(Number(g.close_spread_home ?? g.spread_home))} · O/U ${g.close_total ?? g.total ?? '—'}</div>` : ''}</div>`).join('')}</div></div>` : ''}
+  <div id="btlnews"></div>
   <div class="sec" id="bb"><h2>Best bets</h2><div class="loading" style="padding:20px 0">Checking every tool against every game…</div></div>
   ${newsHtml(showAll)}
   ${footNote('Lines, scores, and TV: DraftKings and ESPN via ESPN’s public scoreboard, checked every 5 minutes.')}`;
@@ -51,6 +53,8 @@ export async function render(el, { toolById }) {
   wireNews();
   try { localStorage.setItem('bd:newsSeen', NEWS[0].date); } catch { /* private mode */ }
   liveCount = liveAll.length;
+  // newest Before the Line alert, on its own so a best-bets failure can't hide it
+  newsCard().then((h) => { const n = el.querySelector('#btlnews'); if (n && h) n.innerHTML = `<div class="sec">${h}</div>`; });
   fillBets(el.querySelector('#bb')).catch((e) => { el.querySelector('#bb').innerHTML = `<h2>Best bets</h2><div class="empty">Couldn’t build best bets right now (${esc(e.message)}). Try Refresh.</div>`; });
   }
   await draw();

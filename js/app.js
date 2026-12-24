@@ -1,25 +1,26 @@
-import { wireTrack } from './mybets.js?v=202612180107';
-import { lastSync, ago, esc } from './core.js?v=202612180107';
+import { wireTrack } from './mybets.js?v=202612241448';
+import { lastSync, ago, esc } from './core.js?v=202612241448';
 
 const TOOLS = [
-  { id: 'desk', name: 'Today', grp: 'Desk', load: () => import('./desk.js?v=202612180107') },
-  { id: 'council', name: 'Betting Council', grp: 'Desk', load: () => import('./council.js?v=202612180107') },
-  { id: 'mybets', name: 'My Bets', grp: 'Desk', load: () => import('./mybets.js?v=202612180107') },
-  { id: 'whistle', name: 'At the Whistle', grp: 'Live', load: () => import('./whistle.js?v=202612180107') },
-  { id: 'juice', name: 'The Juice', grp: 'Market', load: () => import('./juice.js?v=202612180107') },
-  { id: 'linelife', name: 'Line Life', grp: 'Market', load: () => import('./linelife.js?v=202612180107') },
-  { id: 'matrix', name: 'Matrix', grp: 'Models', load: () => import('./matrix.js?v=202612180107') },
-  { id: 'tease', name: 'Tease Me', grp: 'Models', load: () => import('./tease.js?v=202612180107') },
-  { id: 'paint', name: 'In the Paint', grp: 'Models', load: () => import('./paint.js?v=202612180107') },
-  { id: 'court', name: 'Full Court', grp: 'Models', tag: 'new', load: () => import('./court.js?v=202612180107') },
-  { id: 'redzone', name: 'Redzone', grp: 'Models', load: () => import('./redzone.js?v=202612180107') },
-  { id: 'first', name: 'Redzone FIRST', grp: 'Models', tag: 'new', load: () => import('./first.js?v=202612180107') },
-  { id: 'slant', name: 'Slant', grp: 'Models', load: () => import('./slant.js?v=202612180107') },
-  { id: 'capn', name: "Cap'n Cash", grp: 'Crowd', load: () => import('./capn.js?v=202612180107') },
-  { id: 'eye', name: 'Eye in the Sky', grp: 'Watch', load: () => import('./eye.js?v=202612180107') },
-  { id: 'tools', name: 'Betting Tools', grp: 'Tools', tag: 'new', load: () => import('./tools.js?v=202612180107') },
-  { id: 'edge', name: 'DK Edge Board', grp: 'Tools', tag: 'new', load: () => import('./edge.js?v=202612180107') },
-  { id: 'scratch', name: 'Cooking from Scratch', grp: 'Off the field', load: () => import('./scratch.js?v=202612180107') },
+  { id: 'desk', name: 'Today', grp: 'Desk', load: () => import('./desk.js?v=202612241448') },
+  { id: 'council', name: 'Betting Council', grp: 'Desk', load: () => import('./council.js?v=202612241448') },
+  { id: 'mybets', name: 'My Bets', grp: 'Desk', load: () => import('./mybets.js?v=202612241448') },
+  { id: 'whistle', name: 'At the Whistle', grp: 'Live', load: () => import('./whistle.js?v=202612241448') },
+  { id: 'juice', name: 'The Juice', grp: 'Market', load: () => import('./juice.js?v=202612241448') },
+  { id: 'linelife', name: 'Line Life', grp: 'Market', load: () => import('./linelife.js?v=202612241448') },
+  { id: 'btl', name: 'Before the Line', grp: 'Market', tag: 'new', load: () => import('./btl.js?v=202612241448') },
+  { id: 'matrix', name: 'Matrix', grp: 'Models', load: () => import('./matrix.js?v=202612241448') },
+  { id: 'tease', name: 'Tease Me', grp: 'Models', load: () => import('./tease.js?v=202612241448') },
+  { id: 'paint', name: 'In the Paint', grp: 'Models', load: () => import('./paint.js?v=202612241448') },
+  { id: 'court', name: 'Full Court', grp: 'Models', tag: 'new', load: () => import('./court.js?v=202612241448') },
+  { id: 'redzone', name: 'Redzone', grp: 'Models', load: () => import('./redzone.js?v=202612241448') },
+  { id: 'first', name: 'Redzone FIRST', grp: 'Models', tag: 'new', load: () => import('./first.js?v=202612241448') },
+  { id: 'slant', name: 'Slant', grp: 'Models', load: () => import('./slant.js?v=202612241448') },
+  { id: 'capn', name: "Cap'n Cash", grp: 'Crowd', load: () => import('./capn.js?v=202612241448') },
+  { id: 'eye', name: 'Eye in the Sky', grp: 'Watch', load: () => import('./eye.js?v=202612241448') },
+  { id: 'tools', name: 'Betting Tools', grp: 'Tools', tag: 'new', load: () => import('./tools.js?v=202612241448') },
+  { id: 'edge', name: 'DK Edge Board', grp: 'Tools', tag: 'new', load: () => import('./edge.js?v=202612241448') },
+  { id: 'scratch', name: 'Cooking from Scratch', grp: 'Off the field', load: () => import('./scratch.js?v=202612241448') },
 ];
 export const toolById = Object.fromEntries(TOOLS.map((t) => [t.id, t]));
 
